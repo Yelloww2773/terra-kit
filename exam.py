@@ -202,6 +202,7 @@ def pdf(exam, werk, aus, name):
     bericht = S.montiere(hp, pp, werk)
     from pypdf import PdfReader, PdfWriter
     w = PdfWriter(clone_from=PdfReader(str(pp)))
+    S.seitenraster(w)  # 4.0.1: Seitenkante auf das Pixelraster (kein Haarstrich rechts am Titelblatt)
     w.add_metadata({"/Title": f'{m["titel"]} · Prüfungsbogen zu {werk["meta"]["titel"]}', "/Author": "(c) Oliver Bedernik",
                     "/Subject": f'Prüfung, Version {m["version"]}', "/Creator": f"Terra-Kit {VERSION}"})
     with open(pp, "wb") as fh:

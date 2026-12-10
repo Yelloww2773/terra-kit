@@ -447,7 +447,7 @@ class Satz:
             return merke(f'<a class="abbv" href="#{art}-{i}">{wort}{NBSP}{self.nummer[(art, i)]}</a>')
 
         def vw(m):
-            if m.group(1) in self.codes:
+            if m.group(1) in self.codes or ":" in m.group(0):  # 4.1: [[HIC:B3]] bleibt für satz.md (Sigle der anderen Terra)
                 return m.group(0)
             return merke(f'<span class="vw-ext">{m.group(1)}</span>')
         text = RE_ABB.sub(abb, text)
@@ -764,8 +764,8 @@ def stand_text(werk):
 
 def ordnung(k, plan):
     """Lesefolge eines Kapitels nach dem Plan der Korrekturläufe: [(Eigentümer, Kennung, Block)].
-    Gleitobjekte rücken je Schritt hinter den folgenden Textblock, auch über eine Abschnittsgrenze hinweg;
-    der Eigentümer (in wessen Abschnitt der Block gesetzt wird) ist dann der des Vorgängers."""
+    Gleitobjekte rücken je Schritt hinter den folgenden Textblock ihres eigenen Abschnitts (4.0.1: nie über die
+    Abschnittsgrenze, siehe gleiten_moeglich); der Eigentümer ist der des Vorgängers und damit stets der eigene."""
     folge = []
     for schl, _, a, bl in listen({"kapitel": [k]}):
         folge += [[schl, f"{schl}~{i}", b] for i, b in enumerate(bl)]
@@ -792,15 +792,13 @@ def gleiten_moeglich(k, plan, bid):
     if naechster == "zitat" or (naechster in EINBETTUNG and (reihe(eigen) == reihe(naechster) or "fallbeispiel" in (eigen, naechster))):
         return False  # gleiche Nummernreihe bleibt in Folge; Fälle und Zitate werden nicht überholt
     heimat, naechst = bid.rsplit("~", 1)[0], folge[pos + 1][0]
-    if naechst.endswith("S") and naechst != heimat:  # nie in den Kapitelabschluss hinein
+    # 4.0.1: nie über die Grenze des eigenen Teils (Einleitung, Abschnitt, Abschluss). Bis 4.0.0 durfte eine Einbettung in den
+    # folgenden Abschnitt gleiten; dann stand sie unter dessen Kopf und Text, getrennt von ihrer Ankündigung. Eine Lücke am
+    # Seitenfuß ist das kleinere Übel als eine Grafik im falschen Abschnitt.
+    if naechst != heimat:
         return False
     if folge[pos + 1][2].get("text", "").rstrip().endswith(":"):  # nie zwischen Ankündigung und Aufzählung
         return False
-    if folge[pos][2]["typ"] == "fallbeispiel" and naechst != heimat:  # Fälle bleiben in ihrem Abschnitt
-        return False
-    if naechst != heimat:  # höchstens in den unmittelbar folgenden Abschnitt
-        reihe = [schl for schl, *_ in listen({"kapitel": [k]})]
-        return reihe.index(naechst) == reihe.index(heimat) + 1
     return True
 
 
@@ -1088,7 +1086,7 @@ TITEL_STILE = ("terra-kursiv", "band-hoch", "band-schmal", "band-unten", "relief
 TITEL_STIL_STANDARD = ["relief-papier", "papier-praegung"]  # Wahl des Autors (Entwurf 13): 5f, Pergament wie bisher
 
 
-def titel_band_veredelt(werk, art):
+def titel_band_veredelt(werk, art, register=None):
     """Bisherige Titelseite veredelt: Kopfband (mit Relief oder glatt) nur mit der Reihe, Goldfileten, Titelblock wie bisher,
     darunter das Register der Provinzen im Fluss; der Autor steht im Urhebervermerk, im Impressum und in den PDF-Metadaten."""
     m = werk["meta"]
@@ -1110,7 +1108,7 @@ def titel_band_veredelt(werk, art):
             f'<div class="tb-fileten"></div>'
             f'<div class="tb-koerper"><div class="tp-mitte"><h1 class="tp-titel">{titel}</h1><div class="tp-unter">{esc(m["untertitel"])}</div>{lv}'
             f'<div class="tp-linie"></div><div class="tp-ausgabe">Version {esc(m["version"])} · {stand_text(werk)}</div></div>'
-            f'{titel_register(werk)}' + ("" if art == "band-rahmen" else f'<div class="tp-fuss">{ort}{probe}</div>') + '</div>'
+            f'{register if register is not None else titel_register(werk)}' + ("" if art == "band-rahmen" else f'<div class="tp-fuss">{ort}{probe}</div>') + '</div>'
             + (f'<div class="tb-fileten unten"></div><div class="tb-fuss">{ort}{probe}</div>' if art == "band-rahmen" else "")
             + f'<div class="deckvermerk">{VERMERK}</div></section>')
 
@@ -1120,8 +1118,21 @@ TITEL_ARTEN = {"band-relief": lambda w: titel_band_veredelt(w, "band-relief"), "
                "grundriss": titel_grundriss, "handbuch": titel_handbuch, "kurzlehrbuch": titel_kurzlehrbuch}
 
 
+def sprachgebrauch(domaene):
+    """4.0.1: Kein Gendern. Begründung im Impressum (Seite 2): Lesbarkeit in allen Domänen; in Rechtswerken zusätzlich
+    der Gleichlauf mit dem Normwortlaut. Das generische Maskulinum gilt für Rollen, nicht für benannte Personen:
+    deren Amts- und Berufsbezeichnungen stehen in der Form ihres Geschlechts (Art 7 Abs 3 B-VG erlaubt das ausdrücklich)."""
+    satz_ = ("Personenbezogene Bezeichnungen stehen zur besseren Lesbarkeit in der grammatikalisch männlichen Form "
+             "(generisches Maskulinum); sie gelten für alle Geschlechter gleichermaßen.")
+    if domaene in satz.JURISTISCH:
+        satz_ += (" Das entspricht dem Sprachgebrauch vieler Gesetzestexte und hält Lehrtext und Normwortlaut deckungsgleich. "
+                  "Für benannte Personen gilt die Form ihres Geschlechts (vgl Art 7 Abs 3 B-VG).")
+    return satz_
+
+
 def impressum(werk):
-    """Impressum wie satz.impressum: Motto als Epigraph, darunter Werkzeile, Haftung, Zitiervorschlag, Satz, Copyright."""
+    """Impressum wie satz.impressum: Motto als Epigraph, darunter Werkzeile, Haftung, Sprachgebrauch (4.0.1), Zitiervorschlag,
+    Satz, Copyright."""
     m, mo, mt = werk["meta"], werk["modul"], werk["motto"]
     erste = werk["kapitel"][0]["abschnitte"][0]["code"]
     haftung = satz.HAFTUNG.get(mo["domaene"], "")
@@ -1129,6 +1140,7 @@ def impressum(werk):
         f'<b>{esc(m["titel"])}</b>. {esc(m["untertitel"])}. Version {esc(m["version"])}, {stand_text(werk)}.'
         + (f' Zur Lehrveranstaltung {esc(satz.ohne_kursnummer(m["lehrveranstaltung"]))}.' if m.get("lehrveranstaltung") else ""),
         f'Alle Angaben ohne Gewähr. Das Skript dient dem Studium{haftung}.',
+        sprachgebrauch(mo["domaene"]),
         f'<b>Zitiervorschlag:</b> <i>Bedernik</i>, {esc(m["titel"])} ({m["stand"][:4]}) Abschnitt {erste}.',
         'Quellen und Entstehung: siehe Quellenverzeichnis, Seite <a class="sz" href="#t-quellen"></a>.',
         f'Satz: Terra-Kit {satz.VERSION} (Buchsatz); Schriften Cormorant Garamond, Spectral und Alegreya Sans.',
@@ -1348,11 +1360,20 @@ def lexicon_eintraege(werk):
 def repetitorium(werk, s, plan=None):
     """Provinz L wie im Kit: Provinzkopf in Tinte, danach die generierten Abschnitte L·F, L·Q, L·V, L·S, L·A."""
     r = werk["repetitorium"]
+    pc, pm, ph = FARBEN["tinte"]
+    kopf, inhalt_ = repetitorium_teile(werk, s, plan)
+    return (f'<section class="kapitel repetitorium" data-kap="L" data-nr="{esc(r["nr"])}" data-lat="{esc(r["name_lat"])}" style="--p:{pc};--pm:{pm};--p-hell:{ph}">'
+            f'<div class="auftakt">{kopf}</div>{inhalt_}</section>')
+
+
+def repetitorium_teile(werk, s, plan=None):
+    """Provinzkopf und Inhalt (eigene Abschnitte, generierte Teile) des Repetitoriums, ohne umschließende Sektion.
+    4.1: der Atlas setzt die Repetitorien aller Terrae in eine gemeinsame Provinz am Ende des Bandes."""
+    r = werk["repetitorium"]
     satz.SEITENVERWEIS = False
     gen = [(c, t) for c, t in GEN if gen_vorhanden(werk, c)]
-    pc, pm, ph = FARBEN["tinte"]
-    o = [f'<section class="kapitel repetitorium" data-kap="L" data-nr="{esc(r["nr"])}" data-lat="{esc(r["name_lat"])}" style="--p:{pc};--pm:{pm};--p-hell:{ph}">',
-         f'<div class="auftakt">{provinzkopf(s, r, gen)}</div>']
+    kopf = provinzkopf(s, r, gen)
+    o = []
     if r.get("abschnitte"):  # 4.0: eigene Abschnitte des Repetitoriums (L1 …), etwa Prüfungsroute oder Chronik, vor den generierten Teilen
         o += abschnitte_html(s, rep_kapitel(werk), plan or {"gleiten": {}, "umbruch": set(), "laufweite": {}}, "tinte")[0]
     teile = {}
@@ -1376,8 +1397,7 @@ def repetitorium(werk, s, plan=None):
         vor = ' data-neue-seite="ja"' if f"{c}~0" in (plan or {}).get("umbruch", set()) else ""
         o.append(f'<section class="abschnitt generiert" data-code="{c}"{vor}><header class="abkopf">{kachelkopf(c, t, "generiert", anzeige="L·" + c[1])}</header>'
                  f'<div class="bs sp">{teile[c]}</div></section>')
-    o.append("</section>")
-    return "".join(o)
+    return kopf, "".join(o)
 
 
 def abschnitt_von(werk, schl):
@@ -1400,7 +1420,7 @@ def abbildungsverzeichnis(werk, s):
             art = {"zeitstrahl": "Zeitstrahl", "zeitleiste": "Zeitleiste", "diagramm": "BPMN" if b.get("stil") == "bpmn" else "Flussdiagramm",
                    "baum": "Organigramm", "kurve": "Kurve", "tkonto": "T-Konto", "bild": "Bild", "svg": "Grafik"}.get(b["variante"], "Grafik")
             code = abschnitt_von(werk, schl)
-            zid = "p-" + k["code"] if code == k["code"] else "k-" + code.replace("·", "")
+            zid = "p-" + k["code"] if code == k["code"] else "k-" + code.replace("·Ü", "U").replace("·", "")  # 4.1: Abschluss heißt k-BU
             zeilen.append(f'<tr><td class="nr"><a href="#abb-{b["id"]}">Abb{NBSP}{n}</a></td><td class="t">{s.md(b["titel"], latein=True)}<span class="art">{art}</span></td>'
                           f'<td class="nw">{s.md(b["nachweis"])}</td><td class="wo"><a class="kc farbe-{KAPITELFARBE.get(k["code"], "petrol")}" href="#{zid}">{code}</a></td>'
                           f'<td class="n"><a class="sz" href="#abb-{b["id"]}"></a></td></tr>')
@@ -1412,25 +1432,9 @@ def abbildungsverzeichnis(werk, s):
             f'<tbody>{"".join(zeilen)}</tbody></table></section>')
 
 
-def quellenverzeichnis(werk):
-    """Quellenverzeichnis aus satz.quellenverzeichnis (Legende, Gattungen, Vollangabe, Verwendung als Chips, Schluss)."""
-    kacheln = []
-    schluessel = {x: q["kurz"] for q in werk["quellen"] for x in quell_schluessel(q)}
-    for k in werk["kapitel"] + [x for x in [rep_kapitel(werk)] if x]:
-        for a in k["abschnitte"]:
-            qs = list(a.get("quellen", []))
-            for b in a["bloecke"]:
-                for t in block_texte(b):
-                    for q in re.findall(r"@([A-Za-z0-9ÄÖÜäöü]+)", t):
-                        q = schluessel.get(q, q)
-                        if q not in qs:
-                            qs.append(q)
-            kacheln.append({"code": a["code"], "quellen": qs})
-    alt = {"meta": {**werk["meta"], "kicker": werk["meta"].get("kicker")}, "modul": werk["modul"], "quellen": werk["quellen"],
-           "provinzen": [{"code": k["code"], "farbe": KAPITELFARBE.get(k["code"], "petrol"), "kacheln": [x for x in kacheln if x["code"].startswith(k["code"])]}
-                         for k in werk["kapitel"] + [x for x in [rep_kapitel(werk)] if x]],
-           "quellenkritik": werk.get("quellenkritik")}
-    h = "".join(satz.quellenverzeichnis(alt))
+def qv_nachbearbeiten(h):
+    """Quellenverzeichnis aus satz.quellenverzeichnis für den Buchsatz: Chips verdichten, Gattungsgruppen, Seitenzahlen,
+    Sprungziel je Quelle, Begriffe des Buchsatzes."""
     # Quellen, die mehr als zwölf Abschnitte stützen (etwa das Lehrbuch der Lehrveranstaltung): Kapitel statt Abschnitte nennen
     def verdichten(m):
         chips = re.findall(r'<a class="kc farbe-([a-z]+)" href="#k-([A-Z]\d+)">[^<]*</a>', m.group(1))
@@ -1453,6 +1457,28 @@ def quellenverzeichnis(werk):
                  ("Kachelcodes stimmen in Karte, Skript und Exam überein", "Abschnittscodes stimmen mit den Kachelcodes der Karte überein"),
                  ('id="t-quellen"', "")):
         h = h.replace(a, b)
+    return h
+
+
+def quellenverzeichnis(werk):
+    """Quellenverzeichnis aus satz.quellenverzeichnis (Legende, Gattungen, Vollangabe, Verwendung als Chips, Schluss)."""
+    kacheln = []
+    schluessel = {x: q["kurz"] for q in werk["quellen"] for x in quell_schluessel(q)}
+    for k in werk["kapitel"] + [x for x in [rep_kapitel(werk)] if x]:
+        for a in k["abschnitte"]:
+            qs = list(a.get("quellen", []))
+            for b in a["bloecke"]:
+                for t in block_texte(b):
+                    for q in re.findall(r"@([A-Za-z0-9ÄÖÜäöü]+)", t):
+                        q = schluessel.get(q, q)
+                        if q not in qs:
+                            qs.append(q)
+            kacheln.append({"code": a["code"], "quellen": qs})
+    alt = {"meta": {**werk["meta"], "kicker": werk["meta"].get("kicker")}, "modul": werk["modul"], "quellen": werk["quellen"],
+           "provinzen": [{"code": k["code"], "farbe": KAPITELFARBE.get(k["code"], "petrol"), "kacheln": [x for x in kacheln if x["code"].startswith(k["code"])]}
+                         for k in werk["kapitel"] + [x for x in [rep_kapitel(werk)] if x]],
+           "quellenkritik": werk.get("quellenkritik")}
+    h = qv_nachbearbeiten("".join(satz.quellenverzeichnis(alt)))
     return f'<section class="titelei-seite anhang" id="t-quellen">{h}</section>'
 
 
@@ -1488,7 +1514,7 @@ def sachregister(werk, s, anker):
     vorhanden = {b.lower() for b in begriffe}
     for e in werk.get("lexicon", []):  # Lexicon-Begriff ohne eigene Textstelle: Verweis auf seinen Abschnitt
         if e["begriff"].lower() not in vorhanden:
-            begriffe.setdefault(e["begriff"], []).append(f'k-{e["abschnitt"]}')
+            begriffe.setdefault(e["begriff"], []).append(e.get("_ziel") or f'k-{e["abschnitt"]}')
             if e.get("sprache"):
                 gruppen.setdefault("latein", {})[e["begriff"]] = []
     bloecke = []
@@ -1566,12 +1592,11 @@ def abschnitte_html(s, k, plan, kfarbe):
     return o, kerns
 
 
-def dokument(werk, s, basis, plan=None):
-    """plan: Gleiten, Seitenwechsel, Laufweite und Anker aus den Korrekturläufen des Satzes."""
-    plan = plan or {"gleiten": {}, "umbruch": set(), "laufweite": {}}
-    m = werk["meta"]
-    s.reg, s.randbelege, s.ohne_fn = [], [], False
-    o = [titelseite(werk, s), impressum(werk), inhalt(werk, s), zum_gebrauch(werk, s), abkuerzungen_seite(werk)]
+def kapitel_html(werk, s, plan):
+    """Kapitel (Provinzkopf, Einleitung, Abschnitte, Abschluss, Kernfakten) und Repetitorium eines Werks → HTML-Teile.
+    4.1: eigene Funktion, damit der Atlas die Terrae mit denselben Bausteinen setzt wie das Einzelwerk. Register und Randbelege
+    sammelt s weiter; zurückgesetzt wird vor der Titelei (dokument) bzw. vor dem Teil (Atlas)."""
+    o = []
     for k in werk["kapitel"]:
         kfarbe = KAPITELFARBE.get(k["code"], "petrol")
         pc, pm, ph = FARBEN[kfarbe]
@@ -1588,20 +1613,36 @@ def dokument(werk, s, basis, plan=None):
         o.append("</section>")
     if werk.get("repetitorium"):
         o.append(repetitorium(werk, s, plan))
-    o.append(abbildungsverzeichnis(werk, s))
-    o.append(quellenverzeichnis(werk))
-    o.append(sachregister(werk, s, plan.get("anker", {})))
+    return o
+
+
+def huelle(titel, koerper, basis, randbelege, katex=False):
+    """Vollständiges HTML-Dokument für Paged.js: Schriften, Satzvorlagen, Randbelege als JSON, Körper, Paged.js.
+    randbelege: Liste der Belegtexte (Nummer = Stelle + 1)."""
     basis_css = (KIT / "vorlage" / "skript.css").read_text(encoding="utf-8")
     basis_css = re.sub(r"@font-face\s*\{[^}]*\}", "", basis_css)
     basis_css = re.sub(r"@page[^{]*\{[^}]*\}", "", basis_css)
     basis_css = re.sub(r"@media[^{]*\{(?:[^{}]*\{[^}]*\})*[^{}]*\}", "", basis_css)
     css = (KIT / "vorlage" / "buch.css").read_text(encoding="utf-8") + os.environ.get("TERRA_TEST_CSS", "")  # Testhaken
-    rb_json = json.dumps({str(i): t for i, t in enumerate(s.randbelege, 1)}, ensure_ascii=False).replace("</", "<\\/")
-    return f"""<!DOCTYPE html><html lang="de-AT"><head><meta charset="utf-8"><title>{esc(m["titel"])} · {esc(m["untertitel"])}</title>
-<meta name="author" content="{VERMERK}">{f'<link rel="stylesheet" href="{basis}{satz.NM}/katex/dist/katex.min.css">' if s.kx else ""}<style>{schriften_css(basis)}</style><style>{basis_css}</style><style>{satz.palette_css()}</style><style>{css}</style>
+    rb_json = json.dumps({str(i): t for i, t in enumerate(randbelege, 1)}, ensure_ascii=False).replace("</", "<\\/")
+    return f"""<!DOCTYPE html><html lang="de-AT"><head><meta charset="utf-8"><title>{titel}</title>
+<meta name="author" content="{VERMERK}">{f'<link rel="stylesheet" href="{basis}{satz.NM}/katex/dist/katex.min.css">' if katex else ""}<style>{schriften_css(basis)}</style><style>{basis_css}</style><style>{satz.palette_css()}</style><style>{css}</style>
 <script>window.PagedConfig = {{ auto: true, after: (f) => {{ window.__seiten = f.total; window.__fertig = true; }} }};</script>
 <script type="application/json" id="randbelege">{rb_json}</script>
-</head><body>{"".join(o)}<script src="{basis}{NM / 'pagedjs' / 'dist' / 'paged.polyfill.js'}"></script><script>{KOPF_JS}</script></body></html>"""
+</head><body>{koerper}<script src="{basis}{NM / 'pagedjs' / 'dist' / 'paged.polyfill.js'}"></script><script>{KOPF_JS}</script></body></html>"""
+
+
+def dokument(werk, s, basis, plan=None):
+    """plan: Gleiten, Seitenwechsel, Laufweite und Anker aus den Korrekturläufen des Satzes."""
+    plan = plan or {"gleiten": {}, "umbruch": set(), "laufweite": {}}
+    m = werk["meta"]
+    s.reg, s.randbelege, s.ohne_fn = [], [], False
+    o = [titelseite(werk, s), impressum(werk), inhalt(werk, s), zum_gebrauch(werk, s), abkuerzungen_seite(werk)]
+    o += kapitel_html(werk, s, plan)
+    o.append(abbildungsverzeichnis(werk, s))
+    o.append(quellenverzeichnis(werk))
+    o.append(sachregister(werk, s, plan.get("anker", {})))
+    return huelle(f'{esc(m["titel"])} · {esc(m["untertitel"])}', "".join(o), basis, s.randbelege, s.kx)
 
 
 # Kopfzeile, Fußzeile und Daumenregister wie in den bisherigen Terrae; nach dem Umbruch eingesetzt (absolut, ohne Einfluss auf den Satz).
@@ -1648,15 +1689,27 @@ RAHMEN_JS = r"""(meta) => {
   const seiten = [...document.querySelectorAll('.pagedjs_page')], n = seiten.length;
   const prov = meta.provinzen, o = 28, u = 30, h = Math.min(30, (297 - o - u) / Math.max(1, prov.length) - 2.5);
   const reiter = (j) => '<div class="daumen" style="--p:' + prov[j].dunkel + ';top:' + (o + j * (h + 2.5)).toFixed(1) + 'mm;height:' + h.toFixed(1) + 'mm"><span>' + prov[j].nr + '</span></div>';
+  // 4.1 Atlas: ein Daumen je Terra (Teil), darin der Buchstabe des laufenden Kapitels in dessen Provinzfarbe
+  const teile = meta.teile || null, th = teile ? Math.min(30, (297 - o - u) / Math.max(1, teile.length) - 2.5) : 0;
+  const teilreiter = (j, k) => '<div class="daumen atlas" style="--p:' + teile[j].dunkel + ';top:' + (o + j * (th + 2.5)).toFixed(1) + 'mm;height:'
+    + th.toFixed(1) + 'mm"><span>' + teile[j].nr + '</span>' + (k ? '<i style="--k:' + k.farbe + '">' + k.code + '</i>' : '') + '</div>';
   seiten.forEach((pg, i) => {
     if (pg.querySelector('.titelseite')) return;
     const kap = pg.querySelector('[data-kap]');
+    const rt = pg.querySelector('[data-rep-teil]');  // 4.1 Atlas: Teil im gemeinsamen Repetitorium
+    const tj = teile && kap ? (kap.dataset.teil ? +kap.dataset.teil - 1 : (rt ? +rt.dataset.repTeil - 1 : -1)) : -1;
     const rechts = kap ? 'Provinz ' + kap.dataset.nr + ' · ' + kap.dataset.lat : '';
+    const links = tj >= 0 ? '<b>Teil ' + teile[tj].nr + '</b> · ' + teile[tj].titel : '<b>' + meta.titel + '</b> · ' + meta.untertitel;
     const box = document.createElement('div');
     box.className = 'terra-rahmen';
-    box.innerHTML = '<div class="kopfzeile"><span class="l"><b>' + meta.titel + '</b> · ' + meta.untertitel + '</span><span class="r">' + rechts + '</span></div>'
+    box.innerHTML = '<div class="kopfzeile"><span class="l">' + links + '</span><span class="r">' + rechts + '</span></div>'
       + '<div class="fusszeile"><span class="l">' + meta.stand + '</span><span class="m">(c) Oliver Bedernik</span><span class="r">Seite ' + (i + 1) + ' von ' + n + '</span></div>';
-    if (kap) {
+    if (teile) {
+      if (tj >= 0) {
+        const farbe = (teile[tj].provinzen || {})[kap.dataset.kap];
+        box.innerHTML += teilreiter(tj, farbe ? { code: kap.dataset.kap, farbe } : null);
+      } else if (pg.querySelector('.spalten-seite')) teile.forEach((_, j) => { box.innerHTML += teilreiter(j, null); });
+    } else if (kap) {
       const j = prov.findIndex(p => p.code === kap.dataset.kap);
       if (j >= 0) box.innerHTML += reiter(j);
     } else if (pg.querySelector('.spalten-seite')) {
@@ -1771,8 +1824,8 @@ def schriften_css(basis):
 
 
 # ── Satz in Chromium, Prüfung im Satz ─────────────────────────────────────
-GLEITEN_MAX = 3
-RAND_VERSATZ_MAX = 12  # mm: weiter darf ein Randbeleg nicht von seiner Zeile abrücken, sonst Warnung  # höchstens so viele Textblöcke darf eine Einbettung hinter ihre Stelle gleiten (auch in den folgenden Abschnitt)
+GLEITEN_MAX = 3  # höchstens so viele Textblöcke darf eine Einbettung hinter ihre Stelle gleiten (4.0.1: nur im eigenen Abschnitt)
+RAND_VERSATZ_MAX = 12  # mm: weiter darf ein Randbeleg nicht von seiner Zeile abrücken, sonst Warnung
 ANRISS = 1 / 3  # Mindestanteil des Satzspiegels für den Anfang eines Abschnitts, der auf die nächste Seite weiterläuft
 PRUEF_JS = r"""() => {
   const ANRISS = %ANRISS%;
@@ -1860,6 +1913,20 @@ PRUEF_JS = r"""() => {
   // Verweise mit Seitenzahl müssen ein Ziel haben
   document.querySelectorAll('a.vw').forEach(a => { if (!document.querySelector(a.getAttribute('href'))) fehler.push('Verweis ohne Ziel: ' + a.getAttribute('href')); });
   const geteilt = document.querySelectorAll('p[data-split-from]').length;
+  // 4.0.1: Lage der Einbettungen. Jede steht in ihrem eigenen Teil: die der Einleitung im Kapitel vor dem ersten Abschnitt
+  // (in keinem Abschnitt), die eines Abschnitts in diesem, die des Abschlusses (Schlüssel …S) im Abschnitt „Auf einen Blick“ (…U).
+  const gibt = c => !!document.querySelector('.abschnitt[data-code="' + c + '"]');
+  document.querySelectorAll('.einbettung[data-b], .tab[data-b]').forEach(el => {
+    if (el.hasAttribute('data-split-from')) return;
+    const heimat = el.dataset.b.split(' ')[0].replace(/~\d+$/, '');
+    const vor = (heimat.match(/^\d+:/) || [''])[0], kern = heimat.slice(vor.length);  // 4.1: Teilpräfix im Atlas
+    let soll = heimat;
+    if (/^[A-Z]E$/.test(kern) && !gibt(heimat)) soll = null;
+    else if (/^[A-Z]S$/.test(kern) && !gibt(heimat)) soll = vor + kern[0] + 'U';
+    const sec = el.closest('.abschnitt[data-code]'), ist = sec ? sec.dataset.code : null;
+    if (ist !== soll) fehler.push('Einbettung außerhalb ihres Abschnitts auf S ' + seiteVon(el) + ': ' + (el.id || el.dataset.b)
+      + ' gehört zu ' + (soll || 'der Einleitung von ' + vor + kern[0]) + ', steht in ' + (ist || 'der Einleitung'));
+  });
   // Korrekturkandidaten: Lücke vor einer Einbettung (Gleiten) und Fußnote auf der Folgeseite (Umbruch)
   const gleiten = [], umbruch = [];
   const pages = [...document.querySelectorAll('.pagedjs_page')];
@@ -1880,9 +1947,12 @@ PRUEF_JS = PRUEF_JS.replace("%ANRISS%", f"{ANRISS:.6f}")
 
 
 
-def setze(bauen, pdf_pfad, satzordner, werk_ref, laeufe=16):
+def setze(bauen, pdf_pfad, satzordner, werk_ref, laeufe=16, plan0=None, wartezeit=180_000):
     """bauen(plan) → HTML. Bis zu `laeufe` Korrekturläufe: Einbettungen gleiten hinter folgenden Text, wenn vor ihnen
-    eine Lücke bliebe; Absätze mit einer Fußnote, die auf die Folgeseite geriete, beginnen auf der neuen Seite."""
+    eine Lücke bliebe; Absätze mit einer Fußnote, die auf die Folgeseite geriete, beginnen auf der neuen Seite.
+    4.1 (Atlas): plan0 ist ein Startplan (die Umbruchpläne der Terrae); der Rückbau prüft dann nur, was die Läufe neu
+    hinzufügen. werk_ref kann gleiten_erlaubt(plan, bid) und kapitel_schluessel(bid) mitbringen (Schlüssel mit Teilpräfix).
+    wartezeit: Höchstdauer eines Paged.js-Satzes in ms (ein Atlas braucht länger als eine Terra)."""
     from playwright.sync_api import sync_playwright
 
     class Stumm(http.server.SimpleHTTPRequestHandler):
@@ -1893,6 +1963,12 @@ def setze(bauen, pdf_pfad, satzordner, werk_ref, laeufe=16):
     basis = f"http://127.0.0.1:{srv.server_address[1]}"
     pfad = satzordner / "buch_satz.html"
     plan, protokoll = {"gleiten": {}, "umbruch": set(), "laufweite": {}, "anker": {}}, []
+    if plan0:
+        plan = {"gleiten": dict(plan0.get("gleiten", {})), "umbruch": set(plan0.get("umbruch", ())),
+                "laufweite": dict(plan0.get("laufweite", {})), "anker": {}}
+    start_umbruch = set(plan["umbruch"])
+    erlaubt = getattr(werk_ref, "gleiten_erlaubt", None)
+    kapitel_von = getattr(werk_ref, "kapitel_schluessel", lambda b: b[0])
     try:
         with sync_playwright() as pw:
             br = pw.chromium.launch()
@@ -1902,13 +1978,17 @@ def setze(bauen, pdf_pfad, satzordner, werk_ref, laeufe=16):
                 pg = br.new_page()
                 pg.on("console", lambda m: konsole.append(m.text) if m.type in ("error", "warning") else None)
                 pg.goto(basis + str(pfad))
-                pg.wait_for_function("window.__fertig === true", timeout=180_000)
+                pg.wait_for_function("window.__fertig === true", timeout=wartezeit)
                 pg.evaluate("document.fonts.ready")
                 bericht = pg.evaluate(PRUEF_JS)
                 neu = False
                 for bid in bericht["gleiten"]:
-                    kap = next((k for k in werk_ref.werk["kapitel"] + [rep_kapitel(werk_ref.werk)] if k and bid.startswith(k["code"])), None)
-                    if kap and gleiten_moeglich(kap, plan, bid) and plan["gleiten"].get(bid, 0) < GLEITEN_MAX:
+                    if erlaubt:
+                        ok = erlaubt(plan, bid)
+                    else:
+                        kap = next((k for k in werk_ref.werk["kapitel"] + [rep_kapitel(werk_ref.werk)] if k and bid.startswith(k["code"])), None)
+                        ok = kap and gleiten_moeglich(kap, plan, bid)
+                    if ok and plan["gleiten"].get(bid, 0) < GLEITEN_MAX:
                         plan["gleiten"][bid] = plan["gleiten"].get(bid, 0) + 1
                         protokoll.append(f"Lauf {lauf}: {bid} gleitet hinter den folgenden Text")
                         neu = True
@@ -1934,9 +2014,9 @@ def setze(bauen, pdf_pfad, satzordner, werk_ref, laeufe=16):
                 # neuer Seite und beeinflussen einander daher nicht (4.0: alle Kapitel im selben Lauf).
                 kapitel_gesehen = set()
                 for bid in ([] if geglitten else bericht["kopfunten"]):
-                    if bid not in plan["umbruch"] and bid[0] not in kapitel_gesehen:
+                    if bid not in plan["umbruch"] and kapitel_von(bid) not in kapitel_gesehen:
                         plan["umbruch"].add(bid)
-                        kapitel_gesehen.add(bid[0])
+                        kapitel_gesehen.add(kapitel_von(bid))
                         protokoll.append(f"Lauf {lauf}: Abschnitt {bid[:-2]} beginnt neue Seite (Anfang am Seitenfuß)")
                         neu = True
                 for bid in ([] if geglitten else bericht["labelunten"]):  # Spitzmarke ohne Inhalt am Seitenfuß: Baustein beginnt auf neuer Seite
@@ -1954,7 +2034,7 @@ def setze(bauen, pdf_pfad, satzordner, werk_ref, laeufe=16):
                         plan["umbruch"].add(bid)
                         protokoll.append(f"Lauf {lauf}: {bid} beginnt neue Seite (Fußnote bei ihrem Zeichen)")
                         neu = True
-                rg = lambda a: {k: v for k, v in (a or {}).items() if k.startswith("rg-") or k.startswith("abb-")}
+                rg = lambda a: {k: v for k, v in (a or {}).items() if re.match(r"(?:t\d+-)?(?:rg|abb)-", k)}  # 4.1: auch mit Teilpräfix
                 if not neu and rg(plan.get("anker")) != rg(bericht["anker"]):
                     plan["anker"] = bericht["anker"]  # Register und Verzeichnisse mit den Seiten dieses Laufs neu setzen
                     protokoll.append(f"Lauf {lauf}: Register mit Seitenzahlen gesetzt")
@@ -1968,14 +2048,14 @@ def setze(bauen, pdf_pfad, satzordner, werk_ref, laeufe=16):
             # oder weniger Leerraum ergibt (frühere Korrekturen können ihn überflüssig gemacht haben)
             def leer(b):
                 return sum(x["leer_mm"] for x in b["seiten"][1:-1])
-            geprobt = bool(plan["umbruch"])
-            for bid in sorted(plan["umbruch"]):
+            geprobt = bool(plan["umbruch"] - start_umbruch)
+            for bid in sorted(plan["umbruch"] - start_umbruch):
                 probe = {**plan, "umbruch": plan["umbruch"] - {bid}}
                 pfad.write_text(bauen(probe).replace("§BASIS§", basis), encoding="utf-8")
                 pg.close()
                 pg = br.new_page()
                 pg.goto(basis + str(pfad))
-                pg.wait_for_function("window.__fertig === true", timeout=180_000)
+                pg.wait_for_function("window.__fertig === true", timeout=wartezeit)
                 pg.evaluate("document.fonts.ready")
                 b2 = pg.evaluate(PRUEF_JS)
                 if len(b2["fehler"]) <= len(bericht["fehler"]) and leer(b2) < leer(bericht) - 15:
@@ -1987,12 +2067,13 @@ def setze(bauen, pdf_pfad, satzordner, werk_ref, laeufe=16):
                 pg.close()
                 pg = br.new_page()
                 pg.goto(basis + str(pfad))
-                pg.wait_for_function("window.__fertig === true", timeout=180_000)
+                pg.wait_for_function("window.__fertig === true", timeout=wartezeit)
                 pg.evaluate("document.fonts.ready")
                 bericht = pg.evaluate(PRUEF_JS)
             bericht["konsole"] = konsole
             bericht["korrekturen"] = protokoll
             bericht["laeufe"] = lauf
+            bericht["plan"] = {"gleiten": plan["gleiten"], "umbruch": sorted(plan["umbruch"]), "laufweite": plan["laufweite"]}  # 4.1: für den Atlas
             bericht["fehler"] += pg.evaluate(TITEL_JS)  # vor RAHMEN_JS: Kopf- und Fußzeilen gehören nicht zur Titelseite
             rahmen = pg.evaluate(RAHMEN_JS, werk_ref.rahmen)
             bericht["seitenanfaenge"], bericht["rand"] = rahmen["seitenanfaenge"], rahmen["rand"]
@@ -2011,6 +2092,7 @@ def setze(bauen, pdf_pfad, satzordner, werk_ref, laeufe=16):
 def metadaten_und_lesezeichen(pdf_pfad, werk, s, anker):
     from pypdf import PdfReader, PdfWriter
     w = PdfWriter(clone_from=PdfReader(str(pdf_pfad)))
+    s.seitenformat = satz.seitenraster(w)
     m = werk["meta"]
     w.add_metadata({"/Title": f'{m["titel"]} · {m["untertitel"]}', "/Author": VERMERK,
                     "/Subject": f'Lernskript{" (Probesatz)" if m.get("probesatz") else ""}, Stand {stand_text(werk)}, Version {m["version"]}',
@@ -2111,6 +2193,9 @@ def main():
     bericht["fehler"] += [f"Lesezeichen ohne Ziel: {z}" for z in metadaten_und_lesezeichen(pdf, werk, s, bericht["anker"])]
     vf, n = vermerk_pruefen(pdf)
     bericht["fehler"] += vf
+    # 4.0.1: Titelseite und erste Seite mit Daumen (Beginn des ersten Kapitels) auf Haarstrich an der rechten Kante prüfen
+    bericht["seitenformat"] = [f"{b:g} × {h:g} pt ({b * 25.4 / 72:.2f} × {h * 25.4 / 72:.2f} mm)".replace(".", ",") for b, h in s.seitenformat]
+    bericht["fehler"] += satz.randspalt_pruefen(pdf, [1, bericht["anker"].get(f'p-{werk["kapitel"][0]["code"]}', 1)])
     bericht["warn"] += warn
     abb_seiten = [x["seite"] for x in bericht["seiten"] if x["abb"]]
     satz.kontaktabzug(pdf, aus / f"{name}_kontakt.png", markiert=abb_seiten)
@@ -2123,6 +2208,7 @@ def main():
           f' · Leerraum je Textseite: ' + ", ".join(f'S {x["seite"]} {x["leer_mm"]} mm' for x in text))
     r = bericht["rand"]
     print(f'Randbelege: {r["anzahl"]} auf {len(r["seiten"])} Seiten · {len(r["belege"])} Randstellen · größter Versatz {r["max_versatz_mm"]} mm')
+    print("Seitenformat: " + ", ".join(bericht["seitenformat"]))
     for f in bericht["fehler"]:
         print("FEHLER  ", f)
     for k in bericht["konsole"]:

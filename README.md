@@ -2,7 +2,7 @@
 
 (c) Oliver Bedernik · Alle Rechte vorbehalten.
 
-Werkzeugsatz für Lernmaterial nach dem **Terra-Standard 4.0**. Inhalt wird ausschließlich als `werk.json` geschrieben; Lernskript (Buchsatz), Wissenslandkarte, Exam und Anki-Deck entstehen daraus automatisch und einheitlich.
+Werkzeugsatz für Lernmaterial nach dem **Terra-Standard 4.0**. Inhalt wird ausschließlich als `werk.json` geschrieben; Lernskript (Buchsatz), Wissenslandkarte, Exam und Anki-Deck entstehen daraus automatisch und einheitlich. Seit 4.1 vereinigt der **Atlas** die Terrae eines Chats zu einem Buch (PDF).
 
 ## Prinzip
 
@@ -16,6 +16,8 @@ Daten statt Nachbau: Gestaltung, Satz, Register und Prüfungen liegen im Code, n
 | `schema_3.json` | altes Datenmodell (Provinzen, Kacheln); nur noch für `umsetzen.py` |
 | `validate.py` | Prüfung in fünf Stufen: Schema, Typografie, Kapitel und Bausteine samt Rechenprobe und Bildprüfung, Satzregeln des Buchsatzes, Formeln; Abdeckung beim Referenzwerk; Exam gegen sein Werk |
 | `skript.py` | Lernskript im Buchsatz (Paged.js 0.4.3 in Chromium): Titelseite, Titelei, Kapitel, Repetitorium, Anhang, Randbelege, Register, Lesezeichen, Satzprüfung, Kontaktabzug |
+| `atlas.py` | Atlas (4.1): Sammelband der Terrae eines Chats als ein Buch (PDF); nahtlos vereinigt: je Terra ein Teil mit Auftakt über der ersten Provinz, Provinzen durch den Band gezählt, ein gemeinsames Repetitorium; gemeinsame Titelei, Verzeichnisse und Register; Umbruchpläne der Terrae und des Bandes im Zwischenspeicher |
+| `schema_atlas.json` | Datenmodell des Atlas (Standard 4.1): Titel, Motto, Vorwort, Terrae in Buchreihenfolge |
 | `satz.py` | Hilfsbibliothek: Markup, Typografie, Trennung, KaTeX, Kurve, Organigramm, T-Konto, Zeitleiste, Bild, Quellenverzeichnis, Kontaktabzug |
 | `diagramm.py` | Flussdiagramme und BPMN mit Bahnen, Farbschlüssel der Rollen |
 | `relief.py` | Höhenlinien der Titelseite (aus dem Titel abgeleitet, ohne Stoffbezug) |
@@ -30,9 +32,10 @@ Daten statt Nachbau: Gestaltung, Satz, Register und Prüfungen liegen im Code, n
 | `bild.py` | bettet verknüpfte Rasterbilder ein, verkleinert, entfernt EXIF |
 | `referenzwerk.json` | „Terra Exemplaris“ 4.0: jeder Baustein, jede Abbildungsart, jeder Sonderfall des Satzes (Abdeckungsprüfung) |
 | `referenz_historica.json` | „Terra Historica Constitutionalis“ 2.0: ganzes Werk, sieben Kapitel und Repetitorium, 39 Abschnitte, 52 Randbelege; Muster für Werke |
+| `referenz_atlas.json` | „Atlas Exemplaris“: Referenzatlas aus Historica (Teil I) und Exemplaris (Teil II), mit Verweis über die Teile |
 | `exam_historica.json` | Referenzexam zur Historica: 28 Fragen, 20 mit Sachverhalt, 16 Mehrfachauswahl |
-| `tests/run_tests.py` | 97 Tests: Referenzwerke und Referenzexam sauber, Validator (66 eingeschleuste Fehler), Exam (10), Exam, Umsetzer, Kachelsicht, Karte, Anki, Prüfliste, Diff, Rechenprobe, Version, Workflow |
-| `tests/buch_test.py` | Testreihe Buchsatz: Prüfregeln, Gleiten, Nahtliste, Satz in Chromium (Vermerk auf jeder Seite, Metadaten, Lesezeichen, Randbelege, Anriss), Titelseiten, Relief |
+| `tests/run_tests.py` | 110 Tests: Referenzwerke und Referenzexam sauber, Validator (66 eingeschleuste Fehler), Exam (10), Exam, Umsetzer, Kachelsicht, Karte, Anki, Prüfliste, Diff, Rechenprobe, Version, Workflow, Genderformen, Seitenraster, Atlas (Laden, Konflikte, Präfixe, Verweise, eindeutige Sprungziele, nahtlose Vereinigung), tote Verweise im Lernskript |
+| `tests/buch_test.py` | Testreihe Buchsatz: Prüfregeln, Gleiten, Nahtliste, Satz in Chromium (Vermerk auf jeder Seite, Metadaten, Lesezeichen, Randbelege, Anriss, Sprachgebrauch auf Seite 2, Seitenraster), Lage der Einbettungen, Atlas im Satz (Auftakt statt Titelblatt, Provinzen durchgezählt, ein Repetitorium, Seitenzählung, Daumen je Teil, Verweis über Teile, Zwischenspeicher), Titelseiten, Relief |
 | `tests/karte_test.py`, `tests/exam_test.py` | Browsertests von Karte und Exam (Funktion, Überlappung, Mobil, Dunkelmodus) |
 | `vorlage/buch.css` | Satzvorlage des Buchsatzes (auf `skript.css` der Terrae aufbauend) |
 | `vorlage/karte.*`, `vorlage/exam.*`, `vorlage/farben.css` | Oberflächen von Karte und Exam |
@@ -45,6 +48,7 @@ bash einrichten.sh                       # Abhängigkeiten, beide Testreihen, Re
 python3 validate.py werk.json            # Exitcode 0 = keine Fehler; --streng: Warnungen zählen als Fehler
 python3 pruefliste.py werk.json          # Prüfliste für den Advocatus diaboli (pruefliste.md)
 python3 skript.py werk.json --aus ausgabe/            # Lernskript (PDF, Bericht, Kontaktabzug, Nahtliste)
+python3 atlas.py atlas.json --aus ausgabe/            # Atlas: Sammelband der Terrae (PDF, Bericht, Kontaktabzug, Nahtliste)
 python3 karte.py werk.json --aus ausgabe/             # Wissenslandkarte zur Veröffentlichung
 python3 validate.py exam.json werk.json               # Exam prüfen, mit Prüfungsmatrix
 python3 exam.py exam.json werk.json --aus ausgabe/ --pdf   # Prüfung interaktiv und als A4-Bogen
@@ -56,7 +60,7 @@ python3 bild.py werk.json --einbetten                 # verknüpfte Bilder einbe
 python3 tests/run_tests.py && python3 tests/buch_test.py   # vor jeder Freigabe
 ```
 
-Freigabe einer Kit-Version nur, wenn beide Testreihen vollständig bestehen **und** `skript.py` für beide Referenzwerke mit 0 Fehlern und 0 Warnungen endet.
+Freigabe einer Kit-Version nur, wenn beide Testreihen vollständig bestehen **und** `skript.py` für beide Referenzwerke sowie `atlas.py` für den Referenzatlas mit 0 Fehlern und 0 Warnungen enden.
 
 ## Datenstandard 4.0
 
@@ -81,15 +85,35 @@ werk.json
 
 ## Lernskript im Buchsatz
 
-Titelseite (Standard „band-relief“ mit Relief im Papier und Provinzregister; weitere Arten über `meta.titelseite`, Abwandlungen über `meta.titel_stil`) · Impressum mit Motto und Zitiervorschlag · Inhalt zweispaltig · Zum Gebrauch · Abkürzungen und Zitierweise (nach Zitierstil) · Kapitel mit Provinzkopf, Einleitung, Abschnitten, „Auf einen Blick“, Kernsätzen und Kontrollfragen · Repetitorium · Abbildungsverzeichnis · Quellenverzeichnis nach Gattungen mit Abschnittschips (ab zwölf Belegen kapitelweise) · Sachregister (Begriffe, Latein, Personen, Normen, Gesetzblätter; überlange Gruppen werden geteilt).
+Titelseite (Standard „band-relief“ mit Relief im Papier und Provinzregister; weitere Arten über `meta.titelseite`, Abwandlungen über `meta.titel_stil`) · Impressum mit Motto, Sprachgebrauch (generisches Maskulinum, begründet) und Zitiervorschlag · Inhalt zweispaltig · Zum Gebrauch · Abkürzungen und Zitierweise (nach Zitierstil) · Kapitel mit Provinzkopf, Einleitung, Abschnitten, „Auf einen Blick“, Kernsätzen und Kontrollfragen · Repetitorium · Abbildungsverzeichnis · Quellenverzeichnis nach Gattungen mit Abschnittschips (ab zwölf Belegen kapitelweise) · Sachregister (Begriffe, Latein, Personen, Normen, Gesetzblätter; überlange Gruppen werden geteilt).
 
-**Satz:** Paged.js umbricht; das Kit prüft den Satz im Browser und korrigiert in bis zu 24 Läufen: Einbettungen gleiten hinter den folgenden Text (nie in den Kapitelabschluss, höchstens in den nächsten Abschnitt), Einzelzeilen werden über die Laufweite ausgeglichen, ein Abschnitt beginnt nie am Seitenfuß (je Lauf der erste je Kapitel), Spitzmarken bleiben bei ihrem Inhalt. Ein Rückbau prüft jeden erzwungenen Seitenwechsel erneut. Tabellen mit mehr als 14 Zeilen laufen über die Seite und wiederholen ihren Kopf; kleinere bleiben ganz.
+**Satz:** Paged.js umbricht; das Kit prüft den Satz im Browser und korrigiert in bis zu 24 Läufen: Einbettungen gleiten hinter den folgenden Text ihres eigenen Abschnitts (seit 4.0.1 nie über die Abschnittsgrenze; Einleitung und Abschluss gelten als eigene Teile), Einzelzeilen werden über die Laufweite ausgeglichen, ein Abschnitt beginnt nie am Seitenfuß (je Lauf der erste je Kapitel), Spitzmarken bleiben bei ihrem Inhalt. Ein Rückbau prüft jeden erzwungenen Seitenwechsel erneut. Tabellen mit mehr als 14 Zeilen laufen über die Seite und wiederholen ihren Kopf; kleinere bleiben ganz.
 
 **Randbelege:** `^[@Sigle (Fundstelle)]` setzt rechts neben der Zeile die Randsigle mit Fundstelle, verlinkt ins Quellenverzeichnis. Hindernisse (Köpfe, Abbildungen, Tabellen) werden umgangen; vor einem Hindernis weicht ein Beleg nach oben aus, wenn das näher liegt. Der Bericht nennt den größten Versatz.
 
-**Prüfungen im Satz:** Blocksatz, geteilte Absätze und Einzelzeilen, Überschrift oder Tabellenkopf am Seitenfuß, Anriss, geteilte Einbettung, Verweisziele, Randbelege (Überlappung, Satzspiegel, Versatz), Titelseite (Überschneidung, Seitengrenze), Vermerk „(c) Oliver Bedernik“ auf jeder Seite und in den Metadaten, Lesezeichen. Ergebnis in `_bericht.json`, Kontaktabzug in `_kontakt.png` (Seiten mit Abbildung markiert), Nahtliste der Übergänge in `nahtliste.md`.
+**Prüfungen im Satz:** Blocksatz, geteilte Absätze und Einzelzeilen, Überschrift oder Tabellenkopf am Seitenfuß, Anriss, geteilte Einbettung, Einbettung außerhalb ihres Abschnitts, Verweisziele, Randbelege (Überlappung, Satzspiegel, Versatz), Titelseite (Überschneidung, Seitengrenze), Vermerk „(c) Oliver Bedernik“ auf jeder Seite und in den Metadaten, Lesezeichen, Haarstrich an der rechten Kante (Titelseite und erste Seite mit Daumen bei 72, 96, 120 und 144 dpi). Seitenformat 594 × 840 pt (209,55 × 296,33 mm) im Pixelraster. Ergebnis in `_bericht.json`, Kontaktabzug in `_kontakt.png` (Seiten mit Abbildung markiert), Nahtliste der Übergänge in `nahtliste.md`.
 
 **Zeitstrahl:** maßstabgetreu; die Achse teilt sich nach der Spanne in Monate (bis 18 Monate), Jahre (bis 15 Jahre) oder Jahrzehnte.
+
+## Atlas (Sammelband)
+
+Der Atlas setzt die Terrae eines Chats (in der Regel einer Lehrveranstaltung) als ein Buch. Die `werk.json` der Terrae bleiben unverändert; der Atlas liest sie und setzt sie mit denselben Bausteinen wie das Einzelwerk.
+
+```
+atlas.json (Standard 4.1)
+├─ meta     Titel (frei), Untertitel, Reihe, Lehrveranstaltung, Version, Urheber, Ort, Titelseite (band-relief, band-bezug, band-rahmen)
+├─ motto    Epigraph im Impressum (wahlweise)
+├─ vorwort  Absätze des Vorworts (wahlweise; fehlt es, entfällt die Seite)
+└─ terrae[] werk.json der Terrae in Buchreihenfolge (Teil I, II, III …), mindestens zwei
+```
+
+**Aufbau:** Titelseite des Bandes (Relief aus dem Titel, Register der Teile) · Impressum mit Bestandsverzeichnis (Version und Stand jeder Terra), Sprachgebrauch und Zitiervorschlag („Teil I, A1“) · Vorwort · Inhalt in zwei Stufen (Teile, Provinzen) · Zum Gebrauch · Abkürzungen (vereinigt) · je Teil ein **Auftakt** als Großüberschrift über seiner ersten Provinz (große Teilziffer, Titel, Untertitel, Version und Stand der Terra zwischen kräftiger und feiner Linie; kein eigenes Titelblatt) und seine Provinzen · ein **gemeinsames Repetitorium** am Ende, darin je Teil ein Block auf neuer Seite (eigene Abschnitte und generierte Teile der Terra) · Abbildungsverzeichnis, Quellenverzeichnis und Sachregister für den ganzen Band.
+
+**Zählung:** Die Provinzen sind durch den Band gezählt (I bis VII in Teil I, VIII und IX in Teil II); das Repetitorium folgt als letzte Provinz. Der Provinzkopf nennt Zählung, Teil und Code der Terra („Provinz VIII (II A)“); die Abschnittscodes bleiben unverändert. **Verweise:** innerhalb eines Teils wie im Einzelwerk („→ B3, S 147“); `[[HIC:B3]]` auf eine Terra des Atlas wird zum Verweis mit Teilziffer („→ I B3, S 41“). Abbildungen und Tabellen werden je Teil gezählt („Abb II.3“). **Daumenregister:** ein Reiter je Teil mit römischer Ziffer, darin der Buchstabe der laufenden Provinz in deren Farbe, im Repetitorium ein L.
+
+**Zusammenführung:** Abkürzungen (abweichende Bedeutung: die ausführlichere, wenn sie die andere enthält, sonst beide mit Teilziffer und Warnung) · Quellen nach Kurzzitat (die vollständigere Angabe gilt; abweichende Jahre oder Auflagen: Warnung) · Register und Lexica aller Teile · Stand: maßgeblich der älteste Teil; liegen die Stände mehr als drei Monate auseinander, warnt der Atlas. Fehler: Werk nicht nach Standard 4.0 (zuerst `umsetzen.py`), fehlende Datei, Verweis auf einen Code, den die Terra des Atlas nicht hat.
+
+**Satz:** Jede Terra wird zuerst für sich umbrochen; ihr Umbruchplan liegt im Zwischenspeicher (`<aus>/atlas_cache`, Schlüssel aus Werk, Kit-Version und Satzvorlagen). Der Atlas übernimmt die Pläne als Startplan und korrigiert nur, was sich im Band ändert; der Rückbau prüft nur neue Seitenwechsel. Auch der Plan des fertigen Bandes wird gespeichert (Schlüssel aus atlas.json, Teilplänen und Satzcode); ein Neusatz ohne Änderung braucht so zwei Läufe. Referenzatlas (97 Seiten): Erstsatz etwa 3½ Minuten, danach etwa 30 Sekunden. Anki, Exam und Karte bleiben je Terra.
 
 ## Karte, Exam und Anki
 
@@ -120,6 +144,21 @@ Jede Quelle hat ein **Kurzzitat** (`kurz`) und eine **Gattung** (literatur, beit
 Jede freigegebene Fassung erhält einen Git-Tag (`v4.0.0` …), ein Release mit ZIP als Rückfallebene und den Abschnitt der Version aus diesem Änderungsprotokoll. `versionspruefung.py` meldet neuere Fassungen.
 
 ## Änderungen
+
+**4.1.0** (Dezember 2026) „Atlas“
+
+- **Atlas:** neues Werkzeug `atlas.py` mit Schema `schema_atlas.json` und Referenzatlas `referenz_atlas.json`. Die Terrae eines Chats werden nahtlos zu einem Buch (PDF) vereinigt: je Terra ein Teil, eingeleitet von einer Großüberschrift (Auftakt) über der ersten Provinz statt eines eigenen Titelblatts; Provinzen durch den Band gezählt („Provinz VIII (II A)“); ein gemeinsames Repetitorium am Ende mit einem Block je Teil; gemeinsame Titelei (Titelseite mit Register der Teile, Impressum mit Bestandsverzeichnis, Vorwort, zweistufiger Inhalt, Zum Gebrauch, vereinigte Abkürzungen) und gemeinsamer Anhang (Abbildungsverzeichnis, Quellenverzeichnis, Sachregister). Seiten durchgezählt; Verweise innerhalb eines Teils wie bisher, über Teile mit Teilziffer („→ I E4, S 41“); Abbildungen je Teil gezählt („Abb II.3“); Daumen je Teil mit dem Buchstaben der laufenden Provinz in deren Farbe; Lesezeichen Teil › Provinz › Abschnitt, Repetitorium › Teil.
+- **Satz:** Umbruchpläne der Terrae aus ihrem Einzelsatz, zwischengespeichert; `setze()` nimmt einen Startplan an, prüft im Rückbau nur neue Seitenwechsel und gibt den Plan im Bericht zurück. `skript.py` in Bausteine zerlegt (`kapitel_html`, `huelle`, `qv_nachbearbeiten`); das Lernskript bleibt Zeichen für Zeichen gleich.
+- **Behoben (Lernskript):** Eine Abbildung im Abschluss „Auf einen Blick“ verwies im Abbildungsverzeichnis auf ein Ziel, das es nicht gab (`#k-BÜ` statt `#k-BU`); der Chip war im PDF tot. Ein Verweis `[[ADM:D7]]` verlor seine Sigle, wenn das eigene Werk den Code nicht hatte.
+- **Enthält 4.0.1 vollständig** (kein eigener Release für 4.0.1).
+- **Tests:** Testreihe mit zehn neuen Tests (Laden und Schema, Konfliktregeln, Präfixe, Verweise über Teile, Band mit eindeutigen Sprungzielen und durchnummerierten Randbelegen, tote Verweise im Lernskript); Testreihe Buchsatz setzt einen Atlas aus zwei Auszügen (Auftakt auf der Provinzseite, durchgezählte Provinzen, gemeinsames Repetitorium mit Daumen L, Seitenzählung, Daumen, Verweis auf die richtige Seite, Zwischenspeicher); Workflow setzt den Referenzatlas.
+
+**4.0.1** (November 2026) „Lage, Kante, Sprachgebrauch“
+
+- **Einbettungen bleiben in ihrem Abschnitt:** Sie gleiten nur noch hinter folgenden Text desselben Abschnitts (Einleitung, Abschnitt oder Abschluss), nie über dessen Grenze. Bis 4.0.0 durfte eine Grafik in den folgenden Abschnitt gleiten; dann stand zuerst ihre Ankündigung, darauf Kopf und Text des nächsten Abschnitts und erst darunter die Grafik (Historica: sieben Fälle, Exemplaris: drei). Neue Satzprüfung „Einbettung außerhalb ihres Abschnitts“ (Fehler). Preis: Lücken am Seitenfuß, wo die Grafik nicht mehr auf die Restseite passt (Historica 72 statt 70 Seiten, Exemplaris 30 statt 29).
+- **Kein Haarstrich an der rechten Kante:** Seitenbox im Pixelraster (594 × 840 pt, 209,55 × 296,33 mm, innerhalb der Toleranz von ISO 216) für Lernskript und Prüfungsbogen. Ursache war keine Lücke im PDF: Chromium beschneidet bei 594,96 pt, also zwischen zwei Bildschirmpixeln, und der Betrachter mischt in der letzten Spalte Weiß ein, sichtbar an Titelseite und Daumenregister. Neue Prüfung im Satzbericht und im Prüfungsbogen. Der Abhilfe von 3.6 (Schatten über die Kante) fehlte die Wirkung, weil der Buchsatz die Druckregeln aus `skript.css` nicht lädt; sie war hier auch nicht die Ursache.
+- **Kein Gendern:** Das Impressum (Seite 2) begründet das generische Maskulinum: Lesbarkeit; in Rechtswerken zusätzlich Gleichlauf mit dem Normwortlaut, benannte Personen in der Form ihres Geschlechts (vgl Art 7 Abs 3 B-VG). Legende des Quellenverzeichnisses ohne Paarform („Autoren in Kapitälchen“).
+- **Tests:** Testreihe prüft Texte und Referenzwerke des Kits auf Genderformen, den Sprachgebrauch im Impressum und das Seitenraster an einem Blatt mit Clip wie bei Chromium; Testreihe Buchsatz prüft jede Einbettung beider Referenzwerke bis zum Anschlag, erkennt eine Grafik im fremden Abschnitt im echten Satz und prüft Seite 2, Seitenformat und Kante.
 
 **4.0.0** (November 2026) „Buchsatz“
 

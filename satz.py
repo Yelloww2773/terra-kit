@@ -1053,7 +1053,7 @@ def quellenverzeichnis(werk):
         '<div class="titelzeile"><div class="tz-ober">Anhang</div><h1 class="teil" id="t-quellen">Quellenverzeichnis</h1>'
         f'<div class="teil-unter">{esc(m["titel"])}, Version {esc(m["version"])}, {stand_text(werk)}</div></div>'
         '<div class="qv-legende"><div><b>Kurzzitat</b>So wird die Quelle in Karte, Skript und Exam angeführt.</div>'
-        f'<div><b>Vollangabe</b>Zitiert {STIL_TEXT[stil]}; Autorinnen und Autoren in Kapitälchen.</div>'
+        f'<div><b>Vollangabe</b>Zitiert {STIL_TEXT[stil]}; Autoren in Kapitälchen.</div>'
         '<div><b>Verwendet in</b>Kacheln, die sich auf die Quelle stützen; Farbe der Provinz.</div></div>',
         seite="titelei", neue_seite="1", name="Quellenverzeichnis")]
     nr = 0
@@ -1504,6 +1504,7 @@ def pruefe_pdf(pdf_pfad, bericht, werk=None):
     spalt = kantenspalt(pdf_pfad, [1, min(2, n)])
     if spalt:
         bericht["fehler"].append("Randspalt (reinweiße Blattkante) auf Seite(n) " + ", ".join(str(s) for s in spalt))
+    bericht["fehler"] += randspalt_pruefen(pdf_pfad, [1, min(2, n)])  # 4.0.1: Haarstrich an der rechten Kante
     seiten = bericht["seiten"]
     # Unvermeidbar und daher nicht gemeldet: Seiten vor einem erzwungenen Neubeginn (neue Provinz, Lösungsteil)
     leer = [s["nr"] for i, s in enumerate(seiten) if s["art"] in ("normal", "quer") and s["fuellstand"] < 0.25
@@ -1511,6 +1512,58 @@ def pruefe_pdf(pdf_pfad, bericht, werk=None):
     if leer:
         bericht["warnungen"].append(f"Seiten unter 25 % Füllstand: {leer}")
     return n
+
+
+# 4.0.1: Seitenformat im Pixelraster (Lernskript und Prüfungsbogen). Chromium legt die Seite mit 594,96 × 841,92 pt an und
+# beschneidet den Inhalt genau an dieser Kante (Clip-Pfad); gemalt ist er bis 595,5 pt. Bei 96 dpi (Windows 100 %) misst die
+# Seite 793,28 px: Der Betrachter rastert 794 px, die letzte Spalte ist nur zu 28 % bedeckt, der Rest bleibt weiß. Ergebnis:
+# ein heller Haarstrich an der rechten Kante, sichtbar überall, wo Farbe an den Rand stößt (Titelseite, Daumenregister).
+# Abhilfe: Seitenbox rechts und unten auf ein Vielfaches von 6 pt kürzen (stets weniger als 2,1 mm); der Clip liegt dann
+# außerhalb der Seite. Die Kante fällt bei 72, 96, 120, 144, 168 und 192 dpi und bei Zoomstufen in 25-%-Schritten (96 dpi)
+# genau auf eine Pixelgrenze. 594 × 840 pt sind 209,55 × 296,33 mm, innerhalb der Toleranz von ISO 216 (± 2 mm). Bei freien
+# Zoomstufen (etwa „Seite einpassen“) kann ein Betrachter weiterhin einen Haarstrich zeigen; das liegt dann an der Darstellung.
+RASTER_PT = 6  # Kürzung je Kante stets unter 6 pt (2,1 mm)
+
+
+def seitenraster(writer):
+    """Kürzt MediaBox (und alle übrigen Boxen) jeder Seite rechts und unten auf das nächste Vielfache von RASTER_PT."""
+    from pypdf.generic import NameObject, RectangleObject
+    formate = set()
+    for p in writer.pages:
+        mb = p.mediabox
+        x0, y0, x1, y1 = float(mb.left), float(mb.bottom), float(mb.right), float(mb.top)
+        b, h = x1 - x0, y1 - y0
+        nb, nh = RASTER_PT * math.floor(b / RASTER_PT + 1e-6), RASTER_PT * math.floor(h / RASTER_PT + 1e-6)
+        box = RectangleObject([x0, y1 - nh, x0 + nb, y1])  # oben links bleibt fest: Kürzung rechts und unten
+        p.mediabox = box
+        for name in ("/CropBox", "/BleedBox", "/TrimBox", "/ArtBox"):
+            p[NameObject(name)] = box
+        formate.add((nb, nh))
+    return sorted(formate)
+
+
+def randspalt_pruefen(pdf_pfad, seiten, dpis=(72, 96, 120, 144)):
+    """4.0.1: Haarstrich an der rechten Kante. Je Seite und Auflösung: Die äußerste Pixelspalte darf nicht auf einer Strecke
+    von 2 mm oder mehr deutlich heller sein als die drittletzte; dann läge die Kante zwischen zwei Pixeln und der Betrachter
+    mischte Weiß ein. Kurze Stellen sind Linien, die die Kante kreuzen (Höhenlinien des Reliefs), kein Strich."""
+    from PIL import Image
+    import tempfile
+    befund = []
+    with tempfile.TemporaryDirectory() as d:
+        for nr in sorted(set(seiten)):
+            for dpi in dpis:
+                subprocess.run(["pdftoppm", "-r", str(dpi), "-f", str(nr), "-l", str(nr), "-png", str(pdf_pfad), f"{d}/r"], check=True)
+                bild = next(Path(d).glob("r-*.png"))
+                im = Image.open(bild).convert("RGB")
+                bild.unlink()
+                w, h = im.size
+                strecke, laengste = 0, 0
+                for y in range(h):
+                    strecke = strecke + 1 if sum(im.getpixel((w - 1, y))) - sum(im.getpixel((w - 3, y))) > 24 else 0
+                    laengste = max(laengste, strecke)
+                if laengste >= round(dpi * 2 / 25.4):
+                    befund.append(f"Haarstrich an der rechten Kante auf S {nr} bei {dpi} dpi ({laengste * 25.4 / dpi:.0f} mm lang)")
+    return befund
 
 
 def kantenspalt(pdf_pfad, seiten, dpi=150):

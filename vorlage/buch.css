@@ -494,3 +494,35 @@ table.akteure td.stichworte { font-weight: 700; color: var(--d); }
 .rechenweg-block .ergebnis { margin-top: 1.2mm; font-weight: 600; }
 .rechenweg-block .probe { margin-left: 2mm; font: 600 7.4pt var(--f-ui); color: var(--p); letter-spacing: 0.04em; }
 figure.abb .fig .t, figure.abb .fig .tkonten { margin: 0 auto; }
+
+/* ══ 4.1 Atlas: Sammelband der Terrae ════════════════════════════ */
+/* Daumen je Terra (Teil): römische Ziffer oben, darunter der Buchstabe des laufenden Kapitels in dessen Provinzfarbe */
+.daumen.atlas span { top: 0.4mm; transform: none; padding-top: 2.6mm; }
+/* rechts 0,45 mm mehr: so viel kürzt das Seitenraster (4.0.1) die Seite; die Marke steht in der Mitte des sichtbaren Reiters */
+.daumen.atlas i { position: absolute; left: 1.1mm; right: 1.55mm; bottom: 1.4mm; height: 5.2mm; border-radius: 1mm; background: var(--k);
+  font: 700 7.4pt/5.2mm var(--f-ui); font-style: normal; color: #fff; text-align: center; box-shadow: inset 0 0 0 0.3mm rgba(255,255,255,0.35); }
+/* Teilkarte im Gesamtinhalt: Kopf des Teils über seinen Kapiteln */
+.tocp.atlas-teil .k .pchip { background: var(--p); color: #fff; }
+.tocp.atlas-teil td.c { font-weight: 700; }
+.tocp.atlas-teil td.c i { display: inline-block; width: 4.2mm; height: 4.2mm; border-radius: 0.8mm; background: var(--k); color: #fff;
+  font: 700 6.6pt/4.2mm var(--f-ui); font-style: normal; text-align: center; }
+/* Bestandsverzeichnis im Impressum und Vorwort */
+.impressum .bestand { margin: 1.2mm 0 0 0; padding: 0; list-style: none; }
+.impressum .bestand li { margin: 0.4mm 0; }
+.impressum .bestand b { display: inline-block; min-width: 9mm; }
+.vorwort-seite .vorwort { max-width: 132mm; margin: 6mm auto 0; text-align: justify; hyphens: auto; }
+.vorwort-seite .vorwort p { margin: 0 0 3mm; }
+.vorwort-seite .gruss { margin-top: 8mm; text-align: right; font-style: italic; }
+/* Auftakt eines Teils über seiner ersten Provinz (kein eigenes Titelblatt) */
+/* 4.1 Atlas: Großüberschrift eines Teils über seiner ersten Provinz (kein Titelblatt) */
+.teil-auftakt { display: flex; align-items: stretch; margin: 0 0 7.5mm; padding: 4.6mm 0 5.2mm; border-top: 2.6pt solid var(--tinte);
+  border-bottom: 0.8pt solid var(--tinte); break-inside: avoid; }
+.teil-auftakt .ta-ziffer { flex: 0 0 auto; min-width: 21mm; padding: 0 6mm 0 0; margin-right: 6mm; border-right: 0.6pt solid var(--tinte-3);
+  display: flex; flex-direction: column; justify-content: flex-start; }
+.teil-auftakt .ta-ziffer span { font: 600 7.6pt/1 var(--f-ui); letter-spacing: 0.3em; text-transform: uppercase; color: var(--tinte-2); }
+.teil-auftakt .ta-ziffer b { font: 500 58pt/0.86 var(--f-titel); color: var(--tinte); margin-top: 2.4mm; }
+.teil-auftakt .ta-text { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
+.teil-auftakt .ta-titel { font: 600 34pt/1.02 var(--f-titel); color: var(--tinte); margin: 0 0 1.6mm; }
+.teil-auftakt .ta-unter { font: italic 400 14pt/1.25 var(--f-titel); color: var(--tinte-2); }
+.teil-auftakt .ta-stand { margin-top: 2.6mm; font: 600 7.4pt/1.2 var(--f-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--tinte-3); }
+.rep-teil + .rep-teil { break-before: page; }

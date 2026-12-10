@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "(c) Oliver Bedernik · Terra-Kit 4.1 · Atlasschema (Sammelband der Terrae eines Chats)",
+  "description": "Der Atlas setzt die werk.json mehrerer Terrae als ein Buch: jede Terra ist ein Teil (I, II, III …), eingeleitet von einem Auftakt über ihrer ersten Provinz; die Provinzen sind durch den Band gezählt, ein gemeinsames Repetitorium wiederholt am Ende jeden Teil; Titelei, Abbildungsverzeichnis, Quellenverzeichnis und Sachregister gelten für den ganzen Band. Die werk.json selbst bleiben unverändert.",
+  "type": "object",
+  "required": ["standard", "meta", "terrae"],
+  "additionalProperties": false,
+  "properties": {
+    "standard": {"const": "4.1"},
+    "meta": {
+      "type": "object",
+      "required": ["titel", "untertitel", "version", "urheber"],
+      "additionalProperties": false,
+      "properties": {
+        "titel": {"type": "string", "minLength": 1, "description": "Titel des Bandes, frei gewählt (etwa „Atlas Iuris Publici“)"},
+        "untertitel": {"type": "string", "minLength": 1},
+        "reihe": {"type": "string", "description": "Reihentitel im Kopfband; Standard „Lernskripten zur Prüfungsvorbereitung“"},
+        "lehrveranstaltung": {"type": "string"},
+        "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+$"},
+        "urheber": {"const": "(c) Oliver Bedernik"},
+        "ort": {"type": "string"},
+        "probesatz": {"type": "string"},
+        "titelseite": {"enum": ["band-relief", "band-bezug", "band-rahmen"], "description": "Gestaltung der Titelseite des Bandes; Standard band-relief"},
+        "titel_stil": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "farbschema": {"enum": ["nacht", "bordeaux", "tanne", "graphit"]}
+      }
+    },
+    "motto": {
+      "type": "object",
+      "required": ["lat", "de", "stelle"],
+      "additionalProperties": false,
+      "properties": {"lat": {"type": "string"}, "de": {"type": "string"}, "stelle": {"type": "string"}},
+      "description": "Epigraph im Impressum; fehlt es, steht das Impressum ohne Motto"
+    },
+    "vorwort": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1},
+      "description": "Absätze des Vorworts (eigene Seite nach dem Impressum); fehlt es, entfällt die Seite"
+    },
+    "terrae": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 12,
+      "description": "Die Terrae in Buchreihenfolge; die Teilziffer ergibt sich aus der Stelle",
+      "items": {
+        "type": "object",
+        "required": ["datei"],
+        "additionalProperties": false,
+        "properties": {"datei": {"type": "string", "pattern": "\\.json$", "description": "werk.json der Terra, relativ zur atlas.json"}}
+      }
+    }
+  }
+}

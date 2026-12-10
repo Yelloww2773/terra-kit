@@ -147,6 +147,97 @@ def melde(ok, name, rest=""):
     return 0 if ok else 1
 
 
+def atlas_tests():
+    """4.1 · Atlas: Laden und Prüfen, Konfliktregeln, Präfixe, Verweise über Teile, Band als HTML (ohne Browser)."""
+    import atlas as AT
+    fehl = 0
+
+    def atlas_mit(werke, meta=None, **mehr):
+        d = Path(tempfile.mkdtemp())
+        for i, w in enumerate(werke, 1):
+            (d / f"t{i}.json").write_text(json.dumps(w, ensure_ascii=False), encoding="utf-8")
+        a = {"standard": "4.1", "meta": meta or {"titel": "Atlas Probe", "untertitel": "Probe", "version": "1.0", "urheber": "(c) Oliver Bedernik"},
+             "terrae": [{"datei": f"t{i}.json"} for i in range(1, len(werke) + 1)], **mehr}
+        (d / "atlas.json").write_text(json.dumps(a, ensure_ascii=False), encoding="utf-8")
+        return AT.laden(d / "atlas.json")
+    hic = json.loads((KIT / "referenz_historica.json").read_text(encoding="utf-8"))
+    atlas, teile, f, w, h = AT.laden(KIT / "referenz_atlas.json")
+    AT.Atlas(atlas, teile, w, h)  # führt Abkürzungen und Quellen zusammen (Hinweise)
+    fehl += melde(not f and not w and [t.kurz for t in teile] == ["HIC", "EXE"] and [t.roem for t in teile] == ["I", "II"]
+                  and any("GKPS" in x for x in h), "4.1 Atlas: Referenzatlas lädt (2 Teile, 0 Fehler, 0 Warnungen, Hinweise zu gemeinsamen Quellen)", f"{f} {w}")
+    _, _, f, _, _ = atlas_mit([BASIS], meta={"titel": "X", "untertitel": "Y", "version": "1", "urheber": "Oliver"})
+    fehl += melde(len(f) >= 3 and any("terrae" in x for x in f) and any("version" in x for x in f), "4.1 Atlas: Schema (mindestens zwei Terrae, Version, Urheber)", str(f))
+    # Konfliktregeln
+    b2 = copy.deepcopy(BASIS)
+    b2["meta"]["stand"] = "2026-03"
+    b2["abkuerzungen"] = [["GKPS", "etwas ganz anderes"]] + [x for x in b2.get("abkuerzungen", []) if x[0] != "GKPS"]
+    q = next(x for x in b2["quellen"] if x["kurz"] == "Kelsen, Rechtslehre²")
+    q["voll"] = q.get("voll", "") + " (1934)"
+    h2 = copy.deepcopy(hic)
+    h2["quellen"].append({k: v for k, v in next(x for x in BASIS["quellen"] if x["kurz"] == "Kelsen, Rechtslehre²").items() if k != "sigle"} | {"voll": "Kelsen, Reine Rechtslehre (1960)"})
+    _, teile, f, w, h = atlas_mit([h2, b2])
+    A = AT.Atlas({"meta": {"titel": "T", "untertitel": "U", "version": "1.0"}}, teile, w, h)
+    fehl += melde(not f and any("Abkürzung GKPS" in x for x in w) and any("Kelsen, Rechtslehre²" in x and "Auflage" in x for x in w)
+                  and any("Stände" in x for x in w) and A.stand == "2026-03" and dict(A.abk)["GKPS"].count("in Teil II") == 1,
+                  "4.1 Atlas: Konflikte (Abkürzung, Auflage, Stand; ältester Stand gilt für den Band)", f"{f} {w}")
+    _, _, f, w, _ = atlas_mit([BASIS, copy.deepcopy(BASIS)])
+    fehl += melde(any("doppelt" in x for x in f) or any("Kurzzeichen EXE" in x for x in w), "4.1 Atlas: gleiches Kurzzeichen in zwei Teilen", f"{f} {w}")
+    falsch = copy.deepcopy(BASIS)
+    falsch["meta"]["kurz"] = "FAL"
+    blk = next(b for a in falsch["kapitel"][0]["abschnitte"] for b in a["bloecke"] if b.get("typ") == "absatz")
+    blk["text"] += " Vgl [[HIC:B9]]."
+    _, _, f, _, _ = atlas_mit([hic, falsch])
+    alt3 = {**copy.deepcopy(BASIS), "standard": "3.1"}
+    _, _, f3, _, _ = atlas_mit([hic, alt3])
+    fehl += melde(any("[[HIC:B9]]" in x for x in f) and any("umsetzen.py" in x for x in f3),
+                  "4.1 Atlas: Verweis auf fehlenden Code einer Terra des Atlas, Werk 3.x", f"{f} {f3}")
+    # Präfixe und Verweise
+    t2 = AT.Teil(2, BASIS, KIT / "referenzwerk.json")
+    roh = ('<section class="kapitel" data-kap="A"><div id="k-A1" data-b="A1~0 A1~1"><a href="#k-A2">A2</a><a href="#q-GKPS">G</a>'
+           '<a href="#t-quellen">Q</a><span class="rb-anker" id="rb-3" data-rb="3"></span><svg><path marker-end="url(#pf-d1-0)"/><use xlink:href="#m1"/></svg>'
+           '<a data-ziel="k-A2"></a></div><section class="abschnitt" data-code="A1"></section><p data-id="x" id="kern-A"></p>')
+    neu = AT.umschreiben(roh, t2, 10)
+    fehl += melde('id="t2-k-A1"' in neu and 'data-b="2:A1~0 2:A1~1"' in neu and 'href="#t2-k-A2"' in neu and 'href="#q-GKPS"' in neu
+                  and 'href="#t-quellen"' in neu and 'id="rb-13"' in neu and 'data-rb="13"' in neu and "url(#t2-pf-d1-0)" in neu
+                  and 'xlink:href="#t2-m1"' in neu and 'data-ziel="t2-k-A2"' in neu and 'data-code="2:A1"' in neu and 'data-id="x"' in neu
+                  and 'data-teil="2"' in neu, "4.1 Atlas: Präfixe für Sprungziele, Satzschlüssel und Randbelege; Titelei und Quellen bleiben", neu)
+    t1 = AT.Teil(1, hic, KIT / "referenz_historica.json")
+    fv = AT.fremdverweise(f'<span class="vw-ext">HIC{chr(160)}E4</span> <span class="vw-ext">ADM{chr(160)}D7</span> <span class="vw-ext">HIC{chr(160)}E9</span>', [t1, t2])
+    plan = {"gleiten": {"2:A1~3": 1, "1:B2~1": 2}, "umbruch": {"2:B1~0", "1:A1~0"}, "laufweite": {"2:A2~1": "eng"}}
+    sub = AT.teilplan(plan, t2)
+    fehl += melde(fv.startswith('<a class="vw" href="#t1-k-E4">I E4</a>') and "ADM D7" in fv and "HIC E9" in fv
+                  and sub["gleiten"] == {"A1~3": 1} and sub["umbruch"] == {"B1~0"} and AT.mit_praefix({**sub, "umbruch": sorted(sub["umbruch"])}, t2)["umbruch"] == ["2:B1~0"],
+                  "4.1 Atlas: Verweis auf einen anderen Teil (II B3) und Teilpläne", fv)
+    # Der Band als HTML: jedes Sprungziel einmal, jeder Verweis mit Ziel, Nummern und Bestand
+    atlas, teile, f, w, h = AT.laden(KIT / "referenz_atlas.json")
+    A = AT.Atlas(atlas, teile, w, h)
+    AT.vorbereiten(A)
+    doc = AT.dokument(A, "X", None)
+    ids = re.findall(r'(?<=\s)id="([^"]+)"', doc)
+    doppelt = sorted({i for i in ids if ids.count(i) > 1})
+    ziele = set(ids)
+    offen = sorted({z for z in re.findall(r'(?<=\s)href="#([^"]+)"', doc) if z not in ziele})
+    rb = json.loads(re.search(r'<script type="application/json" id="randbelege">(.*?)</script>', doc, re.S).group(1).replace("<\\/", "</"))
+    anker_rb = sorted({int(x) for x in re.findall(r'data-rb="(\d+)"', doc)})
+    fehl += melde(not doppelt and not offen and anker_rb == list(range(1, len(rb) + 1)),
+                  "4.1 Atlas: im Band jedes Sprungziel einmal, jeder Verweis mit Ziel, Randbelege durchnummeriert", f"doppelt {doppelt[:5]} offen {offen[:5]}")
+    import skript as SK
+    SK.satz.SEITENVERWEIS = False
+    w1 = copy.deepcopy(hic)
+    SK.vorbereiten(w1)
+    einzel = SK.dokument(w1, SK.Satz(w1), "X")
+    ziele1 = set(re.findall(r'(?<=\s)id="([^"]+)"', einzel))
+    offen1 = sorted({z for z in re.findall(r'(?<=\s)href="#([^"]+)"', einzel) if z not in ziele1})
+    fehl += melde(not offen1, "4.1: Lernskript ohne tote Verweise (Abbildung im Abschluss führt zu k-BU, nicht k-BÜ)", str(offen1[:5]))
+    fehl += melde("Abb II.3" in doc and 'href="#t1-k-E4">I E4</a>' in doc and doc.count('class="titelseite') == 1 and doc.count('class="teil-auftakt" id="teil-') == 2
+                  and doc.count('data-kap="L"') == 1 and 'data-rep-teil="1"' in doc and 'data-rep-teil="2"' in doc
+                  and 'Provinz VIII (II\u00a0A)' in doc and 'Provinz X (L) · Teil II' in doc
+                  and "Teil II</b> Terra Exemplaris" in doc and "generisches Maskulinum" in doc and "Version 2.0" in doc and 'id="t-vorwort"' in doc
+                  and not any(z in doc[doc.index("<body>"):doc.index("<script src=")] for z in STRICHE),
+                  "4.1 Atlas: nahtlos (ein Titelblatt, Auftakt je Teil, Provinzen durchgezählt, ein Repetitorium), Abb je Teil, Verweis I E4, Bestand, Vorwort")
+    return fehl
+
+
 def main():
     fehl = 0
     for datei, w in (("referenzwerk.json", BASIS), ("referenz_historica.json", HIC)):
@@ -253,6 +344,47 @@ def main():
     r = subprocess.run([sys.executable, str(KIT / "validate.py"), str(KIT / "referenzwerk.json"), "--streng"], capture_output=True, text=True)
     fehl += melde(r.returncode == 0, "validate.py --streng: Referenzwerk", r.stdout[-300:])
 
+    # 4.0.1 · Kein Gendern: weder in Texten, die das Kit selbst setzt, noch in den Referenzwerken (Binnen-I, Genderzeichen, Paarform)
+    import satz as SZ
+    import skript as SK
+    gender = re.compile(r"[a-zäöüß][*:_/]innen\b|[a-zäöüß]Innen\b|\b([A-ZÄÖÜ][a-zäöüß]+?)innen und \1(?:e|en|n)?\b"
+                        r"|\b([A-ZÄÖÜ][a-zäöüß]+?)(?:e|en|n)? und \2innen\b")
+    quellen = sorted(KIT.glob("*.py")) + sorted((KIT / "vorlage").glob("*.*")) + [KIT / n for n in ("referenzwerk.json", "referenz_historica.json", "exam_historica.json")]
+    funde = [f"{p.name}: {m.group(0)}" for p in quellen for m in gender.finditer(p.read_text(encoding="utf-8"))]
+    probe = [bool(gender.search(x)) for x in ("Studierende und Autor:innen", "LeserInnen", "Autorinnen und Autoren", "Bürger und Bürgerinnen", "Innenminister", "die Kaiserin")]
+    fehl += melde(not funde and probe == [True, True, True, True, False, False], "4.0.1: kein Gendern in Texten und Referenzwerken des Kits", "; ".join(funde[:5]))
+    rw, wi = SK.sprachgebrauch("recht"), SK.sprachgebrauch("wirtschaft")
+    fehl += melde("generisches Maskulinum" in wi and "B-VG" not in wi and rw == SK.sprachgebrauch("gemischt") and "vgl Art 7 Abs 3 B-VG" in rw
+                  and rw in SK.impressum(BASIS) and not any(z in rw + wi for z in STRICHE),
+                  "4.0.1: Sprachgebrauch im Impressum (Lesbarkeit; in Rechtswerken Normwortlaut und Art 7 Abs 3 B-VG)")
+
+    # 4.0.1 · Seitenraster gegen den Haarstrich: Chromium beschneidet an 594,96 pt; nach dem Raster liegt die Kante auf der Pixelgrenze
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ContentStream
+
+    def blatt(pfad, raster):
+        w = PdfWriter()
+        for b, h in ((594.96, 841.92), (841.92, 594.96)):  # hoch und quer, Inhalt über die Kante gemalt, Clip an der Kante
+            p = w.add_blank_page(width=b, height=h)
+            cs = ContentStream(None, None)
+            cs.set_data(f"0 0 {b} {h} re W n 0.12 0.16 0.27 rg 0 0 {b + 0.54:.2f} {h + 0.28:.2f} re f".encode())
+            p.replace_contents(cs)
+        formate = SZ.seitenraster(w) if raster else []
+        with open(pfad, "wb") as f:
+            w.write(f)
+        return formate
+    with tempfile.TemporaryDirectory() as d:
+        ohne, mit = Path(d) / "ohne.pdf", Path(d) / "mit.pdf"
+        blatt(ohne, False)
+        formate = blatt(mit, True)
+        kanten = [(float(p.mediabox.left), float(p.mediabox.top), float(p.cropbox.right)) for p in PdfReader(str(mit)).pages]
+        befund_ohne, befund_mit = SZ.randspalt_pruefen(ohne, [1, 2]), SZ.randspalt_pruefen(mit, [1, 2])
+    fehl += melde(formate == [(594, 840), (840, 594)] and kanten == [(0.0, 841.92, 594.0), (0.0, 594.96, 840.0)]
+                  and any("96 dpi" in x for x in befund_ohne) and not befund_mit,
+                  "4.0.1: Seitenraster (594 × 840 pt, oben links fest) beseitigt den Haarstrich; Prüfung erkennt ihn ohne Raster",
+                  f"{formate} {kanten} {befund_ohne[:2]} {befund_mit[:2]}")
+
+    fehl += atlas_tests()
     print(f"Ergebnis: {fehl} Fehlschläge" if fehl else "Ergebnis: alle Tests bestanden")
     sys.exit(1 if fehl else 0)
 

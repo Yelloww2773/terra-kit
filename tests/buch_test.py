@@ -204,6 +204,83 @@ def _():
     assert all(not x[2].get("text", "").rstrip().endswith(":") for x in folge if x[1] == sieb) or True
 
 
+@test("4.0.1: keine Einbettung gleitet über die Grenze ihres Abschnitts (Historica und Exemplaris, jede bis zum Anschlag)")
+def _():
+    ex = json.loads((KIT / "referenzwerk.json").read_text(encoding="utf-8"))
+    geprueft = geglitten = 0
+    for werk in (HIC, ex):
+        for k in werk["kapitel"] + ([buch.rep_kapitel(werk)] if werk.get("repetitorium") else []):
+            for heimat, bid, b in buch.ordnung(k, {"gleiten": {}, "umbruch": set()}):
+                if b["typ"] not in buch.EINBETTUNG:
+                    continue
+                plan = {"gleiten": {}, "umbruch": set()}
+                while buch.gleiten_moeglich(k, plan, bid) and plan["gleiten"].get(bid, 0) < 20:
+                    plan["gleiten"][bid] = plan["gleiten"].get(bid, 0) + 1
+                eig = next(x[0] for x in buch.ordnung(k, plan) if x[1] == bid)
+                assert eig == heimat, f"{bid} gleitet nach {eig}"
+                geprueft += 1
+                geglitten += bool(plan["gleiten"])
+    assert geprueft > 30 and geglitten > 5, (geprueft, geglitten)  # Gegenprobe: innerhalb des Abschnitts gleiten sie weiterhin
+
+
+@test("4.0.1: Satzprüfung erkennt eine Einbettung im fremden Abschnitt (Übersichtsgrafik der Einleitung unter B1)")
+def _():
+    w = copy.deepcopy(PROBE)
+    buch.satz.SEITENVERWEIS = False
+    buch.vorbereiten(w)
+    s = buch.Satz(w)
+    zwang = {"BE~0": 1}  # an gleiten_moeglich vorbei: so stand die Grafik bis 4.0.0
+    with tempfile.TemporaryDirectory() as d:
+        b = buch.setze(lambda plan: buch.dokument(w, s, "§BASIS§", {**plan, "gleiten": {**plan["gleiten"], **zwang}}),
+                       Path(d) / "probe.pdf", Path(d), s, laeufe=1)
+    treffer = [f for f in b["fehler"] if f.startswith("Einbettung außerhalb ihres Abschnitts")]
+    assert treffer and "abb-ablauf" in treffer[0] and "steht in B1" in treffer[0], b["fehler"][:4]
+
+
+@test("4.1 Atlas: Band aus zwei Auszügen (nahtlos: Auftakt, Provinzen durchgezählt, ein Repetitorium; Daumen je Teil, Verweis über Teile, Zwischenspeicher)")
+def _():
+    from pypdf import PdfReader
+    # Teil I: Provinz B der Historica; Teil II: Provinz C als eigene Terra (Kurzzeichen HCC) mit Verweis auf B3 in Teil I
+    t1, t2 = auszug(HIC, "B"), auszug(HIC, "C")
+    belegt = json.dumps({k: t2.get(k) for k in ("kapitel", "repetitorium", "quellenkritik")}, ensure_ascii=False)
+    t2["quellen"] = [q for q in t2["quellen"] if any(("@" + k) in belegt or f'"{k}"' in belegt for k in buch.quell_schluessel(q))]
+    t2["meta"].update({"kurz": "HCC", "titel": "Terra Historica Probe"})
+    t2["kapitel"][0]["abschnitte"][0]["bloecke"][0]["text"] += " Den Ausgangspunkt schildert [[HIC:B3]]."
+    t2 = json.loads(re.sub(r"\[\[(D\d)\]\]", r"\1", json.dumps(t2, ensure_ascii=False)))  # Provinz D fehlt im Auszug
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        (d / "t1.json").write_text(json.dumps(t1, ensure_ascii=False), encoding="utf-8")
+        (d / "t2.json").write_text(json.dumps(t2, ensure_ascii=False), encoding="utf-8")
+        (d / "atlas.json").write_text(json.dumps({"standard": "4.1", "meta": {"titel": "Atlas Probe", "untertitel": "Testreihe des Atlas", "version": "1.0",
+                                                                              "urheber": "(c) Oliver Bedernik"},
+                                                  "terrae": [{"datei": "t1.json"}, {"datei": "t2.json"}]}, ensure_ascii=False), encoding="utf-8")
+        aufruf = [sys.executable, str(KIT / "atlas.py"), str(d / "atlas.json"), "--aus", str(d / "aus")]
+        r = subprocess.run(aufruf, capture_output=True, text=True)
+        assert r.returncode == 0 and "0 Fehler, 0 Warnungen" in r.stdout, r.stdout[-1500:] + r.stderr[-800:]
+        assert "Teil I: Umbruchplan neu ermittelt" in r.stdout and "Teil II: Umbruchplan neu ermittelt" in r.stdout
+        bericht = json.loads(next((d / "aus").glob("*_bericht.json")).read_text(encoding="utf-8"))
+        pdf = next((d / "aus").glob("*.pdf"))
+        n = len(PdfReader(str(pdf)).pages)
+        seiten = [" ".join(subprocess.run(["pdftotext", "-f", str(i), "-l", str(i), str(pdf), "-"], capture_output=True, text=True).stdout
+                           .replace("­", "").replace(" ", " ").split()) for i in range(1, n + 1)]
+        ii = bericht["teile"][1]["seite"]
+        # nahtlos: der Auftakt von Teil II steht auf der Seite seiner ersten Provinz (Zählung im Band: II, Teil II, Code C)
+        s2 = seiten[ii - 1]  # Seitenangaben im Bericht zählen ab 1
+        assert bericht["teile"][0]["seite"] < ii and f"Seite {ii} von {n}" in s2, s2[:200]
+        assert "Teil II" in s2 and "Terra Historica Probe" in s2 and "Provinz II (II C)" in s2, s2[:300]
+        assert sum("Provinz III (L)" in s for s in seiten) >= 2 and any("Provinz III (L) · Teil II" in s for s in seiten), "gemeinsames Repetitorium fehlt"
+        m = re.search(r"I B3, S (\d+)", " ".join(seiten[ii - 1:]))
+        assert m and "B3" in seiten[int(m.group(1)) - 1] and int(m.group(1)) < ii, "Verweis I B3 ohne richtige Seite"
+        g = (d / "aus" / "buch_satz_gesetzt.html").read_text(encoding="utf-8")
+        assert re.search(r'<div class="daumen atlas"[^>]*><span>II</span><i style="--k:[^"]+">C</i></div>', g), "Daumen II mit Kapitelbuchstabe C fehlt"
+        assert re.search(r'<div class="daumen atlas"[^>]*><span>II</span><i style="--k:[^"]+">L</i></div>', g), "Daumen II im Repetitorium (L) fehlt"
+        assert len(set(re.findall(r'class="titelseite[^"]*" data-ref="([^"]+)"', g))) == 1, "mehr als ein Titelblatt"  # Paged.js klont geteilte Elemente mit gleichem data-ref
+        assert "Einbettung außerhalb" not in r.stdout
+        r2 = subprocess.run(aufruf, capture_output=True, text=True)
+        b2 = json.loads(next((d / "aus").glob("*_bericht.json")).read_text(encoding="utf-8"))
+        assert r2.returncode == 0 and r2.stdout.count("Umbruchplan aus dem Zwischenspeicher") == 3 and "Band: Umbruchplan" in r2.stdout and b2["laeufe"] <= 2, r2.stdout[-800:]
+
+
 @test("Nahtliste: jede Naht zwischen Abschnitten; Einleitung nur, wenn sie Text hat")
 def _():
     n = buch.nahtliste(PROBE)
@@ -239,6 +316,13 @@ def _():
             assert any(t.startswith(c) for t in titel), f"Lesezeichen fehlt: {c}"
         bericht = json.loads(next(Path(d).glob("*_bericht.json")).read_text(encoding="utf-8"))
         assert not any("Fußnote" in f for f in bericht["fehler"])
+        # 4.0.1: Begründung des Sprachgebrauchs im Impressum auf Seite 2; Seitenformat im Pixelraster, kein Haarstrich rechts
+        s2 = " ".join(subprocess.run(["pdftotext", "-f", "2", "-l", "2", str(pdf), "-"], capture_output=True, text=True).stdout.split())
+        assert "(generisches Maskulinum)" in s2 and "Art 7 Abs 3 B-VG" in s2, "Sprachgebrauch fehlt auf Seite 2"
+        assert {(float(p.mediabox.width), float(p.mediabox.height)) for p in rd.pages} == {(594.0, 840.0)}, "Seitenformat nicht im Raster"
+        daumen = next(i + 1 for i in range(n) if "Primordia" in subprocess.run(["pdftotext", "-f", str(i + 1), "-l", str(i + 1), str(pdf), "-"],
+                                                                                 capture_output=True, text=True).stdout and i > 4)
+        assert not buch.satz.randspalt_pruefen(pdf, [1, daumen]), "Haarstrich an der rechten Kante"
         # Entwurf 13: jeder Randbeleg steht am Rand der Seite seines Ankers, ohne Überlappung und nah an seiner Zeile
         r = bericht["rand"]
         assert r["anzahl"] == sum(len(v) for v in r["seiten"].values()) > 10 and not r["fehler"], r["fehler"]

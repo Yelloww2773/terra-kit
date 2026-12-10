@@ -1,0 +1,21 @@
+{
+  "standard": "4.1",
+  "meta": {
+    "titel": "Atlas Exemplaris",
+    "untertitel": "Referenzatlas des Terra-Standards aus zwei Terrae",
+    "reihe": "Lernskripten zur Prüfungsvorbereitung",
+    "lehrveranstaltung": "Referenz des Terra-Kits",
+    "version": "1.0",
+    "urheber": "(c) Oliver Bedernik",
+    "ort": "Wien"
+  },
+  "motto": {"lat": "Orbis terrarum in tabulis.", "de": "Der Erdkreis auf Karten.", "stelle": "Fachterminus der Kartographie"},
+  "vorwort": [
+    "Dieser Band ist der Referenzatlas des Terra-Kits. Er vereinigt die beiden Referenzwerke, die **Terra Historica Constitutionalis** und die **Terra Exemplaris**, zu einem Buch und zeigt dabei alles, was ein Atlas leistet: durchgehende Seitenzählung, ein gemeinsames Register, ein gemeinsames Quellenverzeichnis und Verweise über die Grenzen der Teile hinweg.",
+    "Jeder Teil bleibt die Terra, die er war; ihre Abschnittscodes, Farben und Kästen gelten unverändert."
+  ],
+  "terrae": [
+    {"datei": "referenz_historica.json"},
+    {"datei": "referenzwerk.json"}
+  ]
+}
