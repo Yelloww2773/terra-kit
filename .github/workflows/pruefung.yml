@@ -1,4 +1,4 @@
-# (c) Oliver Bedernik · Terra-Kit 4.0 · Automatische Prüfung
+# (c) Oliver Bedernik · Terra-Kit 4.2 · Automatische Prüfung
 # Jeder Upload (Push) und jeder Pull Request startet beide Testreihen (Validator und Werkzeuge; Buchsatz in Chromium).
 # Release auf zwei Wegen, beide nur nach grünen Testreihen:
 #   1. Actions → Prüfung → „Run workflow“ (ohne Kommandozeile): Tag v<VERSION> und Release entstehen hier.
@@ -42,6 +42,7 @@ jobs:
           python exam.py exam_historica.json referenz_historica.json --aus /tmp/terra-pruefung --pdf --lokal
           python skript.py referenzwerk.json --aus /tmp/terra-pruefung
           python skript.py referenz_historica.json --aus /tmp/terra-pruefung
+          python atlas.py referenz_atlas.json --aus /tmp/terra-pruefung
       - name: Tag gegen VERSION prüfen
         if: startsWith(github.ref, 'refs/tags/')
         run: |
