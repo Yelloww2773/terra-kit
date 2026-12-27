@@ -235,6 +235,10 @@ def atlas_tests():
                   and "Teil II</b> Terra Exemplaris" in doc and "generisches Maskulinum" in doc and "Version 2.0" in doc and 'id="t-vorwort"' in doc
                   and not any(z in doc[doc.index("<body>"):doc.index("<script src=")] for z in STRICHE),
                   "4.1 Atlas: nahtlos (ein Titelblatt, Auftakt je Teil, Provinzen durchgezählt, ein Repetitorium), Abb je Teil, Verweis I E4, Bestand, Vorwort")
+    tp = doc[doc.index('<section class="titelseite'):doc.index("</section>", doc.index('<section class="titelseite'))]
+    fehl += melde("tv-siegel" in tp and '<div class="sg-gruppe">Teil I · ' in tp and '<div class="sg-gruppe">Teil II · Terra Exemplaris</div>' in tp
+                  and '<a class="sg-eintrag" href="#t2-p-A" style="--p:' in tp and "<i>VIII</i>" in tp and "Teile und Provinzen" in tp,
+                  "4.1 Atlas: Titelseite mit Siegel, Legende nach Teilen mit durchgezählten Provinzen und Links")
     return fehl
 
 
@@ -384,6 +388,14 @@ def main():
                   "4.0.1: Seitenraster (594 × 840 pt, oben links fest) beseitigt den Haarstrich; Prüfung erkennt ihn ohne Raster",
                   f"{formate} {kanten} {befund_ohne[:2]} {befund_mit[:2]}")
 
+    # 4.1: Hausschriften mit latin-ext zu jedem Schnitt, Griechisch aus Alegreya Sans, Hochzahlen aus der Symbolschrift; Ersatzschriften werden gemeldet
+    import skript as SK
+    import satz as SZ2
+    sc = SK.schriften_css("file://")
+    fehl += melde(all(f'font-family: "{n}"' in sc for n in ("Cormorant Garamond", "Spectral", "Alegreya Sans"))
+                  and "cormorant-garamond-latin-ext-500-normal.woff2" in sc and "alegreya-sans-greek-400-normal.woff2" in sc and "U+2070-209F" in sc
+                  and SZ2.re.match(SZ2.HAUSSCHRIFTEN, "CormorantGaramond-Medium") and not SZ2.re.match(SZ2.HAUSSCHRIFTEN, "LiberationSans"),
+                  "4.1: Hausschriften vollständig geladen (latin-ext, Griechisch, Hochzahlen); Ersatzschriften erkennbar")
     fehl += atlas_tests()
     print(f"Ergebnis: {fehl} Fehlschläge" if fehl else "Ergebnis: alle Tests bestanden")
     sys.exit(1 if fehl else 0)

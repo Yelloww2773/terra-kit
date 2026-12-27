@@ -5,9 +5,9 @@
 /* Symbolschrift: nur für Pfeile, geometrische Formen und Zeichen (▸ ◆ ★ ○ ⚠ → ✓, ab 3.5 auch ∞ ≈ ≠ ≤ ≥),
    die in den Hausschriften fehlen. Ein Font statt zufälliger Ersatzschriften. */
 @font-face { font-family: "Terra Symbole"; font-weight: 400; src: url("file:///usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
-  unicode-range: U+2190-21FF, U+221E, U+2248, U+2260, U+2264-2265, U+25A0-25FF, U+2600-26FF, U+2700-27BF; }
+  unicode-range: U+2070-209F, U+2190-21FF, U+221E, U+2248, U+2260, U+2264-2265, U+25A0-25FF, U+2600-26FF, U+2700-27BF; }
 @font-face { font-family: "Terra Symbole"; font-weight: 700; src: url("file:///usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf");
-  unicode-range: U+2190-21FF, U+221E, U+2248, U+2260, U+2264-2265, U+25A0-25FF, U+2600-26FF, U+2700-27BF; }
+  unicode-range: U+2070-209F, U+2190-21FF, U+221E, U+2248, U+2260, U+2264-2265, U+25A0-25FF, U+2600-26FF, U+2700-27BF; }
 
 :root {
   --papier: #FCFAF5; --pergament: #F1E9DA; --kachel: #FFFDF8; --flaeche: #F4EEE2;

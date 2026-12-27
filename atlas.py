@@ -260,13 +260,20 @@ class Atlas:
 
 
 def titelseite(A):
-    """Titelseite des Bandes wie die der Terrae (Kopfband mit Relief aus dem Titel), Register der Teile statt der Provinzen."""
+    """Titelseite des Bandes wie die der Terrae: Standard „siegel“ (Plakette aus dem Titel des Atlas oder meta.siegel_saat), die Legende
+    nach Teilen mit den durchgezählten Provinzen; wahlweise „band-relief“ mit dem Register der Teile."""
     m = A.atlas["meta"]
-    zeilen = "".join(
-        f'<a class="tb-reiter" href="#teil-{t.nr}" style="--p:{TEIL_FARBE}"><span class="tb-etikett"><b>Teil {t.roem} · {esc(t.werk["meta"]["titel"])}</b>'
-        f'<span>{esc(t.werk["meta"]["untertitel"])}</span></span><span class="tb-daumen">{t.roem}</span></a>' for t in A.teile)
-    register = f'<nav class="tb-register" aria-label="Teile">{zeilen}</nav>'
-    return B.titel_band_veredelt(A.pseudo, m.get("titelseite", "band-relief"), register=register)
+    if m.get("titelseite") == "band-relief":
+        zeilen = "".join(
+            f'<a class="tb-reiter" href="#teil-{t.nr}" style="--p:{TEIL_FARBE}"><span class="tb-etikett"><b>Teil {t.roem} · {esc(t.werk["meta"]["titel"])}</b>'
+            f'<span>{esc(t.werk["meta"]["untertitel"])}</span></span><span class="tb-daumen">{t.roem}</span></a>' for t in A.teile)
+        return B.titel_band_veredelt(A.pseudo, register=f'<nav class="tb-register" aria-label="Teile">{zeilen}</nav>')
+    eintraege = []
+    for t in A.teile:
+        f = t.farben()
+        for i, k in enumerate(t.werk["kapitel"]):
+            eintraege.append((f'Teil {t.roem} · {t.werk["meta"]["titel"]}' if i == 0 else None, k["nr"], k["name_de"], f[k["code"]], f'{t.vor}p-{k["code"]}'))
+    return B.titel_siegel(A.pseudo, legende=B.siegel_legende(eintraege, "Teile und Provinzen"))
 
 
 def impressum(A):
@@ -702,6 +709,9 @@ def main():
     bericht["fehler"] += [f"Lesezeichen ohne Ziel: {z}" for z in lesezeichen(pdf, A, bericht["anker"])]
     vf, n = B.vermerk_pruefen(pdf)
     bericht["fehler"] += vf
+    fremd = satz.ersatzschriften(pdf)
+    if fremd:
+        bericht["warn"].append(f"Ersatzschriften eingebettet (Zeichen ohne Glyphe in den Hausschriften): {fremd}")
     bericht["seitenformat"] = [f"{b:g} × {h:g} pt ({b * 25.4 / 72:.2f} × {h * 25.4 / 72:.2f} mm)".replace(".", ",") for b, h in A.seitenformat]
     erste = f'{teile[0].vor}p-{teile[0].werk["kapitel"][0]["code"]}'
     bericht["fehler"] += satz.randspalt_pruefen(pdf, [1, bericht["anker"].get(erste, 1)])

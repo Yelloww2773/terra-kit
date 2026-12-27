@@ -354,118 +354,107 @@ def _():
         assert all(re.search(f'class="abschnitt[^"]*seitenanfang[^"]*" data-code="{c}"', gesetzt) for c in oben)
 
 
-@test("Entwurf 13: Titelseiten-Vorschläge (band bis kurzlehrbuch; leinen, halbleinen, umschlag) mit Titel, Autor und Vermerk; Provinzen des Bandes hervorgehoben; Schema prüft Art und Randsigle")
+@test("4.1: Titelseite „siegel“ (Standard): Plakette aus dem Titel, Titelblock, Legende der Provinzen mit Links, Ort, Vermerk; Papier wie die Innenseiten")
 def _():
-    for art in buch.TITELSEITEN:
-        w = copy.deepcopy(PROBE)
-        w["meta"]["titelseite"] = art
-        h = buch.titelseite(w)
-        assert w["meta"]["titel"] in " ".join(re.sub(r"<[^>]+>", " ", h).split()), art  # Titel als Text, gleich wie ausgezeichnet
-        assert "Oliver Bedernik" in h and f'<div class="deckvermerk">{buch.VERMERK}</div>' in h, art
-        assert art == "band" or f"tv-{art}" in h
-        assert not buch.pruefe(w)[0], art
-    w["meta"]["titelseite"] = "karte"
+    w = copy.deepcopy(PROBE)
+    w["meta"].pop("titelseite", None)
     h = buch.titelseite(w)
-    assert h.count('class="tk-prov aus"') == len(w["meta"]["provinzen"]) - 2 and "<i>B6</i>" in h and "<i>LA</i>" in h
-    w["meta"]["titelseite"] = "studienbuch"  # Umschlagbild aus der ersten Diagramm-Abbildung, ohne doppelte Kennungen
-    h = buch.dokument(w, buch.Satz(w), "")
-    ids = re.findall(r'\sid="([^"]+)"', h)
-    assert 'class="ts-bild"' in h and "tp-pf-" in h and len(ids) == len(set(ids))
-    w["meta"]["titelseite"] = "kurzlehrbuch"
-    h = buch.titelseite(w)
-    assert "Aus dem Inhalt" in h and "<b>B6</b>" in h and 'class="tl-ziffer">II<' in h
-    for art in ("leinen", "halbleinen", "umschlag"):  # Umschläge wie beim gebundenen Fachbuch: nichts aus dem Stoff, „Terra“ kursiv als Zeichen der Reihe
-        w["meta"]["titelseite"] = art
-        h = buch.titelseite(w)
-        assert "<em>Terra</em>" in h and w["meta"]["untertitel"] in h and "Lernskripten zur Prüfungsvorbereitung" in h
-        assert not any(x in h for x in ("tk-prov", "ts-bild", "Aus dem Inhalt", "<i>B", "<svg", "tg-ziffer", "tl-ziffer")), art
-        assert not any(FARBE in h for FARBE in (f[0] for f in buch.FARBEN.values())), art  # keine Provinzfarben auf dem Umschlag
+    assert 'class="titelseite tv-siegel schema-' in h and 'class="sg-plakette"><svg class="relief"' in h and f'<div class="deckvermerk">{buch.VERMERK}</div>' in h
+    assert w["meta"]["titel"] in " ".join(re.sub(r"<[^>]+>", " ", h).split()) and w["meta"]["untertitel"] in h and "Version " in h
+    assert h.count('class="sg-eintrag"') == len(w["meta"]["provinzen"]), "je Provinz ein Eintrag"
+    assert '<a class="sg-eintrag" href="#p-B"' in h and '<a class="sg-eintrag" href="#p-L"' in h and 'href="#p-A"' not in h  # nur vorhandene Provinzen verlinkt
+    assert h.index('class="sg-kopf"') < h.index('class="sg-legende"') < h.index('class="sg-fuss"') < h.index('<div class="deckvermerk">'), "Titelblock, Legende, Fuß im Fluss"
+    assert "Oliver Bedernik" not in h.replace(buch.VERMERK, ""), "Autor nur im Vermerk, im Impressum und in den Metadaten"
     css = (buch.KIT / "vorlage" / "buch.css").read_text(encoding="utf-8")
-    assert all(f".titelseite.schema-{n}" in css for n in ("nacht", "bordeaux", "tanne", "graphit")), "Farbschema der Titelseite wird überschrieben"
-    assert "Zur Lehrveranstaltung" in buch.impressum(w)
+    assert ".tv-siegel { background: #FCFAF5; }" in css and "@page titel { margin: 0; background: #FCFAF5; }" in css, "weiß wie die Innenseiten, nicht cremefarben"
+    assert "width: 78mm; height: 78mm" in css and buch.SIEGEL_MM == 78
+    assert not buch.pruefe(w)[0]
+
+
+@test("4.1: sechs Farbschemata der Titelseite (blau, bordeaux, tanne, graphit, fuchsia, gold); „nacht“ gilt als blau; Schema prüft den Namen")
+def _():
+    css = (buch.KIT / "vorlage" / "buch.css").read_text(encoding="utf-8")
+    for s in buch.FARBSCHEMATA:
+        w = copy.deepcopy(PROBE)
+        w["meta"]["farbschema"] = s
+        assert f"schema-{s}" in buch.titelseite(w) and not buch.pruefe(w)[0], s
+        regel = re.search(r"\.titelseite\.schema-" + s + r" \{([^}]*)\}", css) or re.search(r"\.titelseite, \.titelseite\.schema-" + s + r" \{([^}]*)\}", css)
+        assert regel and all(v in regel.group(1) for v in ("--sg-grund", "--sg-linie", "--sg-zaehl", "--tp-akzent", "--tp-titel")), s
+    w = copy.deepcopy(PROBE)
+    w["meta"]["farbschema"] = "nacht"
+    assert "schema-blau" in buch.titelseite(w) and any("blau" in x for x in buch.regeln(w)[2])
+    w["meta"]["farbschema"] = "regenbogen"
+    assert any("farbschema" in f for f in buch.pruefe(w)[0])
+
+
+@test("4.1: Siegel aus meta.siegel_saat oder dem Titel (gleicher Wert, gleiches Siegel; ohne Kennungen); Titelkorrektur behält das Siegel mit Saat")
+def _():
+    a, b, c = buch.relief.svg("Terra Historica Constitutionalis"), buch.relief.svg("Terra Historica Constitutionalis"), buch.relief.svg("Terra Oeconomica")
+    assert a == b and a != c and ' id="' not in a and a.count("<path") >= 20 and len(a) < 400_000
+    w = copy.deepcopy(PROBE)
+    vorher = buch.siegel_svg(w["meta"])
+    w["meta"]["titel"] += " "  # schon ein Leerzeichen ergäbe ein anderes Gelände
+    assert buch.siegel_svg(w["meta"]) != vorher
+    w["meta"]["siegel_saat"] = PROBE["meta"]["titel"]
+    assert buch.siegel_svg(w["meta"]) == vorher and not buch.pruefe(w)[0]
+    assert 'class="z"' in vorher, "Zähllinien gekennzeichnet (in der Akzentfarbe)"
+
+
+@test("4.1: band-relief bleibt wählbar; Werte älterer Fassungen setzen die Standardseite und erzeugen einen Hinweis, ebenso meta.titel_stil")
+def _():
+    w = copy.deepcopy(PROBE)
+    w["meta"]["titelseite"] = "band-relief"
+    h = buch.titelseite(w)
+    assert all(k in h for k in ('class="tp-band"', 'class="tp-titel"', 'class="tb-fileten"', 'class="tb-bezug"', 'class="relief"', 'class="tb-register"'))
+    assert h.count('class="tb-reiter"') == len(w["meta"]["provinzen"]) and '<a class="tb-reiter" href="#p-B"' in h and not buch.pruefe(w)[0]
+    for alt in ("leinen", "studienbuch", "band"):
+        w["meta"]["titelseite"] = alt
+        assert "tv-siegel" in buch.titelseite(w) and any(alt in x for x in buch.regeln(w)[2]) and not buch.pruefe(w)[0], alt
     w["meta"]["titelseite"] = "poster"
     assert any("titelseite" in f for f in buch.pruefe(w)[0])
     w = copy.deepcopy(PROBE)
+    w["meta"]["titel_stil"] = ["relief-dicht"]
+    assert any("titel_stil" in x for x in buch.regeln(w)[2]) and not buch.pruefe(w)[0]
+    assert not hasattr(buch, "TITEL_STILE") and not hasattr(buch, "titel_einband"), "alte Varianten entfernt"
+    assert "Zur Lehrveranstaltung" in buch.impressum(w)
     w["quellen"][0]["rand"] = "Grabenwarter/Kodek"
     assert any("rand" in f for f in buch.pruefe(w)[0]), "Randsigle zu lang für die Randspalte"
 
 
-@test("Entwurf 13: Relief aus dem Titel (gleich bei gleichem Titel, anders bei anderem, ohne Kennungen); Umschläge mit Relief ohne Stoffbezug")
-def _():
-    a, b, c = buch.relief.svg("Terra Historica Constitutionalis"), buch.relief.svg("Terra Historica Constitutionalis"), buch.relief.svg("Terra Oeconomica")
-    assert a == b and a != c and ' id="' not in a and a.count("<path") >= 20 and len(a) < 400_000
-    for art in ("relief", "relief-halbleinen", "relief-umschlag"):
-        w = copy.deepcopy(PROBE)
-        w["meta"]["titelseite"] = art
-        h = buch.titelseite(w)
-        assert 'class="relief"' in h and "<em>Terra</em>" in h and f'<div class="deckvermerk">{buch.VERMERK}</div>' in h, art
-        assert not any(x in h for x in ("tk-prov", "ts-bild", "Aus dem Inhalt", "<i>B", "tg-ziffer", "tl-ziffer")), art
-        assert not any(f[0] in h for f in buch.FARBEN.values()), art
-        assert not buch.pruefe(w)[0], art
-
-
-@test("Entwurf 13: bisherige Titelseite veredelt (band-relief Standard, band-bezug, band-rahmen): ohne Autor im Band, Register im Fluss mit Links")
-def _():
-    for art in ("band-relief", "band-bezug", "band-rahmen"):
-        w = copy.deepcopy(PROBE)
-        w["meta"]["titelseite"] = art
-        h = buch.titelseite(w)
-        assert all(k in h for k in ('class="tp-band"', 'class="tp-titel"', 'class="tp-unter"', 'class="tp-linie"', 'class="tb-fileten"', 'class="relief"')), art
-        band = h[h.index('class="tp-band"'):h.index('class="tb-fileten"')]
-        assert "Oliver Bedernik" not in band and 'class="tp-autor"' not in h, "Autor nur im Urhebervermerk, Impressum und in den Metadaten"
-        assert h.count('class="tb-reiter"') == len(w["meta"]["provinzen"]) and 'class="daumen"' not in h, art
-        assert '<a class="tb-reiter" href="#p-B"' in h and '<a class="tb-reiter" href="#p-L"' in h and 'href="#p-A"' not in h  # nur vorhandene Provinzen verlinkt
-        assert h.index('class="tp-mitte"') < h.index('class="tb-register"') < h.index('<div class="deckvermerk">'), "Register im Fluss unter dem Titelblock"
-        assert f'<div class="deckvermerk">{buch.VERMERK}</div>' in h and not buch.pruefe(w)[0], art
-    assert 'class="tb-fuss"' in h  # nur band-rahmen hat das Fußband
-    w = copy.deepcopy(PROBE)
-    w["meta"].pop("titelseite", None)
-    assert "tv-band-relief" in buch.titelseite(w), "Standard ist band-relief"
-
-
-@test("Entwurf 13: Abwandlungen der Titelseite (meta.titel_stil): je Stichwort eine Klasse, kombinierbar, Schema prüft die Stichwörter")
-def _():
-    for x in buch.TITEL_STILE:
-        w = copy.deepcopy(PROBE)
-        w["meta"]["titel_stil"] = [x]
-        h = buch.titelseite(w)
-        assert f"tvx-{x}" in h and not buch.pruefe(w)[0], x
-    w["meta"]["titel_stil"] = ["terra-kursiv", "band-hoch", "relief-dicht", "relief-papier", "fussband"]
-    h = buch.titelseite(w)
-    assert "<em>Terra</em>" in h and 'class="tb-fuss"' in h and 'class="tb-bezug"' in h and "tv-band-rahmen" in h
-    assert h.count("<path") > buch.titelseite(copy.deepcopy(PROBE)).count("<path"), "dichtes Relief hat mehr Höhenlinien"
-    w["meta"]["titel_stil"] = ["relief-weit"]
-    assert 'viewBox="0 0 140 198"' in buch.titelseite(w), "großzügiges Relief: kleinere Fläche, auf die Seite vergrößert"
-    assert 'class="z"' in buch.relief.svg("Terra Historica Constitutionalis"), "Zähllinien gekennzeichnet (papier-zaehl blendet die übrigen aus)"
-    w["meta"]["titel_stil"] = ["regenbogen"]
-    assert any("titel_stil" in f for f in buch.pruefe(w)[0])
-
-
-@test("Entwurf 13: Titelseite schneidet sich nicht, auch mit langen Angaben; zu volle Titelseite und Überschneidung werden gemeldet (TITEL_JS)")
+@test("Titelseite schneidet sich nicht, auch mit langen Angaben; zu volle Titelseite und Überschneidung werden gemeldet (TITEL_JS, siegel und band-relief)")
 def _():
     from playwright.sync_api import sync_playwright
     def pruefen(w, stoer=""):
-        h = buch.dokument(w, buch.Satz(w), buch.KIT.as_uri())
+        h = buch.dokument(w, buch.Satz(w), "file://")  # mit den Hausschriften gemessen, nicht mit einer Ersatzschrift
         kopf = h[:h.index("<body>")]
         a = h.index('<section class="titelseite')
         b = h.index("</section>", a)
         tp = h[a:b].replace('<section class="titelseite', '<section style="position:relative;width:210mm;height:297mm;overflow:hidden" class="titelseite', 1) + stoer + "</section>"
-        with sync_playwright() as pw:
-            br = pw.chromium.launch()
+        with tempfile.TemporaryDirectory() as d, sync_playwright() as pw:
+            datei = Path(d) / "titel.html"
+            datei.write_text(kopf + "<body>" + tp + "</body></html>", encoding="utf-8")
+            br = pw.chromium.launch(args=["--allow-file-access-from-files"])
             pg = br.new_page()
-            pg.set_content(kopf + "<body>" + tp + "</body></html>")
+            pg.goto(datei.as_uri())
             pg.evaluate("document.fonts.ready")
+            pg.wait_for_timeout(300)  # Schnitte laden erst nach dem ersten Layout
+            pg.evaluate("document.fonts.ready")
+            assert pg.evaluate("[...document.fonts].some(f => f.family === 'Cormorant Garamond' && f.status === 'loaded')"), "Hausschrift nicht geladen"
             f = pg.evaluate(buch.TITEL_JS)
             br.close()
         return f
     w = copy.deepcopy(PROBE)
+    w["meta"].pop("titelseite", None)  # Standard „siegel“; band-relief folgt unten
     w["meta"]["untertitel"] = "Geschichte des österreichischen Verfassungsrechts von den Anfängen bis zur Gegenwart"
     w["meta"]["lehrveranstaltung"] = "STEOP · Einführung in die Rechtswissenschaften und ihre Methoden, Gliederungspunkt IV, Wintersemester"
     for p in w["meta"]["provinzen"]:
         p["name_de"] += " und ihre Nachwirkungen bis in die Gegenwart"
     befund = pruefen(w)
     assert befund == [], befund  # lange Angaben passen (das Register rückt bei Bedarf enger zusammen)
-    assert any("schneidet" in f and "Störtext" in f for f in pruefen(w, '<div style="position:absolute;left:30mm;top:112mm;font:20pt serif">Störtext über dem Titel</div>'))
+    assert any("schneidet" in f and "Störtext" in f for f in pruefen(w, '<div style="position:absolute;left:40mm;top:124mm;font:20pt serif">Störtext über dem Titel</div>'))
+    w2 = copy.deepcopy(w)
+    w2["meta"]["titelseite"] = "band-relief"
+    assert pruefen(w2) == [], "band-relief mit langen Angaben"
     w["meta"]["provinzen"] = w["meta"]["provinzen"] * 3  # 24 Provinzen: zu voll, der Fuß wird aus der Seite gedrückt
     assert any("Titelseite zu voll" in f for f in pruefen(w))
 

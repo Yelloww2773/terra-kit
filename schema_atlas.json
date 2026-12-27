@@ -20,9 +20,9 @@
         "urheber": {"const": "(c) Oliver Bedernik"},
         "ort": {"type": "string"},
         "probesatz": {"type": "string"},
-        "titelseite": {"enum": ["band-relief", "band-bezug", "band-rahmen"], "description": "Gestaltung der Titelseite des Bandes; Standard band-relief"},
-        "titel_stil": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
-        "farbschema": {"enum": ["nacht", "bordeaux", "tanne", "graphit"]}
+        "titelseite": {"enum": ["siegel", "band-relief"], "description": "Gestaltung der Titelseite des Bandes; Standard siegel (Plakette, Legende nach Teilen), wahlweise band-relief"},
+        "farbschema": {"enum": ["blau", "bordeaux", "tanne", "graphit", "fuchsia", "gold", "nacht"], "description": "Farbe der Titelseite; Standard blau (nacht ist der Name bis 4.0)"},
+        "siegel_saat": {"type": "string", "minLength": 1, "description": "Saat des Siegels; fehlt sie, entsteht das Siegel aus dem Titel"}
       }
     },
     "motto": {

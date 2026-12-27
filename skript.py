@@ -240,6 +240,13 @@ def pruefe(werk, ordner=None):
 def regeln(werk):
     """Satzregeln des Buchsatzes (nach bestandener Schemaprüfung; aufgerufen von validate.py). → (Fehler, Warnungen, Hinweise)"""
     fehler, warn, hinweis = [], [], []
+    m = werk["meta"]
+    if m.get("titelseite") in TITELSEITEN_ALT:  # 4.1: alte Titelseiten entfallen
+        hinweis.append(f'meta.titelseite „{m["titelseite"]}“ gibt es seit 4.2 nicht mehr; gesetzt wird die Standardseite „siegel“ (wahlweise „band-relief“)')
+    if m.get("titel_stil"):
+        hinweis.append("meta.titel_stil wirkt seit 4.2 nicht mehr (die Abwandlungen der alten Titelseite entfallen)")
+    if m.get("farbschema") == "nacht":
+        hinweis.append("meta.farbschema „nacht“ heißt seit 4.2 „blau“")
     codes = [a["code"] for a in alle_abschnitte(werk)]
     for c in {c for c in codes if codes.count(c) > 1}:
         fehler.append(f"Abschnittscode doppelt: {c}")
@@ -807,267 +814,74 @@ def gleiten_moeglich(k, plan, bid):
 GEN = (("LF", "Klausurfallen im Überblick"), ("LQ", "Quellenkritik"), ("LV", "Lexicon"), ("LS", "Selbsttest"), ("LA", "Änderungsprotokoll"))
 
 
-def daumenreihe(werk, mit_etikett=False, oben=28):
-    prov = werk["meta"].get("provinzen", [])
-    h = min(30, (297 - oben - 30) / max(1, len(prov)) - 2.5)
-    return "".join(
-        f'<div class="daumen" style="--p:{FARBEN[p["farbe"]][0]};top:{oben + i * (h + 2.5):.1f}mm;height:{h:.1f}mm"><span>{esc(p["nr"])}</span>'
-        + (f'<em><b>Provinz {esc(p["nr"])}</b>{esc(p["name_de"])}</em>' if mit_etikett else "") + "</div>" for i, p in enumerate(prov))
+# ── 4.1: Titelseite „siegel“ (Standard): Siegel als Plakette, Titelblock mittig, Legende der Provinzen ──────────
+FARBSCHEMATA = ("blau", "bordeaux", "tanne", "graphit", "fuchsia", "gold")
+SCHEMA_ALT = {"nacht": "blau"}  # Name bis 4.0
+TITELSEITEN = ("siegel", "band-relief")
+TITELSEITEN_ALT = ("band", "einband", "karte", "klassisch", "studienbuch", "grundriss", "handbuch", "kurzlehrbuch", "leinen", "halbleinen",
+                   "umschlag", "relief", "relief-halbleinen", "relief-umschlag", "band-bezug", "band-rahmen")  # bis 4.0; setzen die Standardseite
+SIEGEL_MM = 78
 
 
-TITELSEITEN = ("band", "einband", "karte", "klassisch", "studienbuch", "grundriss", "handbuch", "kurzlehrbuch", "leinen", "halbleinen", "umschlag", "relief", "relief-halbleinen", "relief-umschlag", "band-relief", "band-bezug", "band-rahmen")
+def farbschema(m):
+    """meta.farbschema mit Standard blau; „nacht“ (bis 4.0) gilt als blau."""
+    s = m.get("farbschema", "blau")
+    return SCHEMA_ALT.get(s, s)
 
 
 def titelseite(werk, s=None):
-    """Titelseite nach meta.titelseite, Standard „band-relief“ (bisherige Titelseite mit Relief im Kopfband und Register im Fluss);
-    „band“ (Kit 3.7: Band mit Reihe und Autor, Titel auf Pergament, Register mit Daumen),
-    „einband“ (Leineneinband mit Goldrahmen), „karte“ (Wissenslandkarte der Provinzen), „klassisch“ (Titelblatt, mittig)."""
+    """Titelseite nach meta.titelseite: Standard „siegel“ (4.1), wahlweise „band-relief“ (Kopfband mit Relief, Standard bis 4.0).
+    Werte älterer Fassungen (Entwurf 13) setzen die Standardseite; validate.py weist darauf hin."""
+    if werk["meta"].get("titelseite") == "band-relief":
+        return titel_band_veredelt(werk)
+    return titel_siegel(werk)
+
+
+def siegel_svg(m, mm=SIEGEL_MM):
+    """Gelände der Plakette: aus meta.siegel_saat, sonst aus dem Titel (gleicher Wert, gleiches Siegel; rund 13 ms)."""
+    return relief.svg(m.get("siegel_saat") or m["titel"], breite=mm, hoehe=mm, stufen=26, staerke=0.18, zaehl=0.45)
+
+
+def siegel_legende(eintraege, kopf="Provinzen"):
+    """Legende unter dem Titelblock: je Eintrag ein rundes Zeichen in Provinzfarbe mit römischer Ziffer und der Name, als mittig
+    gesetzter, linksbündiger Block. eintraege: (Gruppenkopf oder None, nr, name, farbe, ziel oder None)."""
+    z = []
+    for gruppe, nr, name, farbe, ziel in eintraege:
+        if gruppe:
+            z.append(f'<div class="sg-gruppe">{esc(gruppe)}</div>')
+        if nr is None:
+            continue
+        inhalt = f'<i>{esc(nr)}</i><span>{esc(name)}</span>'
+        z.append(f'<a class="sg-eintrag" href="#{ziel}" style="--p:{farbe}">{inhalt}</a>' if ziel
+                 else f'<div class="sg-eintrag" style="--p:{farbe}">{inhalt}</div>')
+    return f'<nav class="sg-legende" aria-label="{esc(kopf)}"><div class="sg-kap">{esc(kopf)}</div><div class="sg-block">{"".join(z)}</div></nav>'
+
+
+def provinz_legende(werk):
+    """Legende der Provinzen einer Terra; Provinzen dieses Bandes sind verlinkt."""
+    da = {k["code"] for k in werk["kapitel"]} | ({"L"} if werk.get("repetitorium") else set())
+    return siegel_legende([(None, p["nr"], p["name_de"], FARBEN[p["farbe"]][0], f'p-{p["code"]}' if p["code"] in da else None)
+                           for p in werk["meta"].get("provinzen", [])])
+
+
+def titel_siegel(werk, legende=None):
+    """Titelseite 4.1: oben die Reihe zwischen kurzen Linien, das Siegel als Plakette (gefüllte Scheibe in der Schemafarbe, helle
+    Höhenlinien, jede fünfte im Akzent, feiner Innenring), darunter mittig Titel, Untertitel, Lehrveranstaltung, Zierlinie und Ausgabe,
+    am Fuß die Legende der Provinzen und Ort mit Jahr. Titelblock, Legende und Fuß stehen im Fluss (sg-koerper)."""
     m = werk["meta"]
-    art = m.get("titelseite", "band-relief")  # Standard seit Entwurf 13 (Wahl des Autors); „band“ ist die Fassung von Kit 3.7
-    if art == "studienbuch":
-        return titel_studienbuch(werk, s)
-    if art != "band":
-        return TITEL_ARTEN[art](werk)
-    lv = f'<div class="tp-lv">{esc(satz.ohne_kursnummer(m["lehrveranstaltung"]))}</div>' if m.get("lehrveranstaltung") else ""
-    return (f'<section class="titelseite schema-{m.get("farbschema", "nacht")}"><div class="tp-band"><div class="tp-reihe">{esc(m.get("reihe", "Lernskripten zur Prüfungsvorbereitung"))}</div>'
-            f'<div class="tp-autor">Oliver Bedernik</div></div><div class="tp-mitte"><h1 class="tp-titel">{esc(m["titel"])}</h1>'
-            f'<div class="tp-unter">{esc(m["untertitel"])}</div>{lv}<div class="tp-linie"></div>'
-            f'<div class="tp-ausgabe">Version {esc(m["version"])} · {stand_text(werk)}</div></div>'
-            f'{daumenreihe(werk, True, 150)}<div class="tp-fuss"><span>{esc(m.get("ort", "Wien"))} {m["stand"][:4]}</span>'
-            + ('<span class="tp-probe">Probesatz</span>' if m.get("probesatz") else "") + '</div>'
+    lv = f'<div class="sg-lv">{esc(satz.ohne_kursnummer(m["lehrveranstaltung"]))}</div>' if m.get("lehrveranstaltung") else ""
+    probe = '<span class="tp-probe">Probesatz</span>' if m.get("probesatz") else ""
+    return (f'<section class="titelseite tv-siegel schema-{farbschema(m)}">'
+            f'<div class="sg-reihe">{esc(m.get("reihe", "Lernskripten zur Prüfungsvorbereitung"))}</div>'
+            f'<div class="sg-plakette">{siegel_svg(m)}</div>'
+            f'<div class="sg-koerper"><div class="sg-kopf"><h1 class="sg-titel">{esc(m["titel"])}</h1><div class="sg-unter">{esc(m["untertitel"])}</div>{lv}'
+            f'<div class="sg-zier"><i></i></div><div class="sg-ausgabe">Version {esc(m["version"])} · {stand_text(werk)}</div></div>'
+            f'{legende if legende is not None else provinz_legende(werk)}'
+            f'<div class="sg-fuss"><span>{esc(m.get("ort", "Wien"))} {m["stand"][:4]}</span>{probe}</div></div>'
             f'<div class="deckvermerk">{VERMERK}</div></section>')
 
 
-def _tp_teile(werk):
-    """Gemeinsame Bausteine der Titelseiten: Reihe, Lehrveranstaltung, Ausgabe, Ort und Jahr, Probesatzvermerk, Provinzen im Band."""
-    m = werk["meta"]
-    lv = esc(satz.ohne_kursnummer(m["lehrveranstaltung"])) if m.get("lehrveranstaltung") else ""
-    imband = {k["code"] for k in werk["kapitel"]} | ({"L"} if werk.get("repetitorium") else set())
-    return {"reihe": esc(m.get("reihe", "Lernskripten zur Prüfungsvorbereitung")), "lv": lv,
-            "ausgabe": f'Version {esc(m["version"])} · {stand_text(werk)}', "ort": f'{esc(m.get("ort", "Wien"))} {m["stand"][:4]}',
-            "probe": '<span class="tp-probe">Probesatz</span>' if m.get("probesatz") else "",
-            "prov": m.get("provinzen", []), "imband": imband}
-
-
-def _tp_leiste(t, klasse="tp-leiste"):
-    """Provinzfarben als Leiste mit römischer Ziffer; Provinzen außerhalb des Bandes blass."""
-    return f'<div class="{klasse}">' + "".join(
-        f'<span class="{"" if p["code"] in t["imband"] else "aus"}" style="--d:{FARBEN[p["farbe"]][0]}"><b>{esc(p["nr"])}</b></span>' for p in t["prov"]) + "</div>"
-
-
-def titel_einband(werk):
-    m, t = werk["meta"], _tp_teile(werk)
-    return (f'<section class="titelseite tv-einband schema-{m.get("farbschema", "nacht")}"><div class="te-rahmen"></div><div class="te-rahmen innen"></div>'
-            f'<div class="te-reihe">{t["reihe"]}</div>'
-            f'<div class="te-mitte"><h1 class="tp-titel">{esc(m["titel"])}</h1><div class="te-zier"><i></i><b></b><i></i></div>'
-            f'<div class="tp-unter">{esc(m["untertitel"])}</div>' + (f'<div class="tp-lv">{t["lv"]}</div>' if t["lv"] else "") + '</div>'
-            f'<div class="te-autor">Oliver Bedernik</div>'
-            f'<div class="te-fuss">{_tp_leiste(t)}<div class="te-ort">{t["ort"]}</div><div class="te-ausgabe">{t["ausgabe"]}{(" · " + t["probe"]) if t["probe"] else ""}</div></div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-def titel_karte(werk):
-    m, t = werk["meta"], _tp_teile(werk)
-    abschnitte = {k["code"]: [a["code"] for a in k["abschnitte"]] for k in werk["kapitel"]}
-    if werk.get("repetitorium"):
-        abschnitte["L"] = [c for c, _ in GEN]
-    kacheln = []
-    for p in t["prov"]:
-        d, _, hell = FARBEN[p["farbe"]]
-        chips = "".join(f'<i>{esc(c)}</i>' for c in abschnitte.get(p["code"], []))
-        kacheln.append(f'<div class="tk-prov{"" if p["code"] in t["imband"] else " aus"}" style="--d:{d};--h:{hell}">'
-                       f'<div class="tk-nr">{esc(p["nr"])}</div><div class="tk-name">{esc(p["name_de"])}</div>'
-                       + (f'<div class="tk-chips">{chips}</div>' if chips else "") + '</div>')
-    return (f'<section class="titelseite tv-karte schema-{m.get("farbschema", "nacht")}">'
-            f'<div class="tk-kopf"><span>{t["reihe"]}</span><span>Oliver Bedernik</span></div>'
-            f'<div class="tk-titel"><h1 class="tp-titel">{esc(m["titel"])}</h1><div class="tp-unter">{esc(m["untertitel"])}</div>'
-            + (f'<div class="tp-lv">{t["lv"]}</div>' if t["lv"] else "") + '</div>'
-            f'<div class="tk-karte"><div class="tk-legende">Die Provinzen dieser Terra{" · farbig: in diesem Band" if len(t["imband"]) < len(t["prov"]) else ""}</div>'
-            f'<div class="tk-raster">{"".join(kacheln)}</div></div>'
-            f'<div class="tp-fuss"><span>{t["ort"]}</span><span class="tk-ausgabe">{t["ausgabe"]}</span>{t["probe"]}</div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-def titel_klassisch(werk):
-    m, t = werk["meta"], _tp_teile(werk)
-    return (f'<section class="titelseite tv-klassisch schema-{m.get("farbschema", "nacht")}">'
-            f'<div class="tc-reihe">{t["reihe"]}</div><div class="tc-doppellinie"></div>'
-            f'<div class="tc-mitte"><h1 class="tp-titel">{esc(m["titel"])}</h1><div class="tp-unter">{esc(m["untertitel"])}</div>'
-            f'<div class="te-zier"><i></i><b></b><i></i></div><div class="tc-von">von</div><div class="tc-autor">Oliver Bedernik</div>'
-            + (f'<div class="tp-lv">{t["lv"]}</div>' if t["lv"] else "") + '</div>'
-            f'<div class="tc-fuss"><div class="tc-ort">{t["ort"]}</div><div class="te-ausgabe">{t["ausgabe"]}</div>{t["probe"]}</div>'
-            f'{_tp_leiste(t, "tc-leiste")}<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-# Entwurf 13, zweite Runde: Gattungen des Lehr- und Fachbuchs (allgemeine Formen, keine Verlagsausstattung nachgebildet)
-def _tp_band_farbe(werk):
-    """Provinzfarbe, wenn der Band genau eine Provinz enthält, sonst None (dann gilt das Farbschema)."""
-    if len(werk["kapitel"]) == 1:
-        return FARBEN[KAPITELFARBE.get(werk["kapitel"][0]["code"], "petrol")][0]
-    return None
-
-
-def _tp_aus_dem_inhalt(werk):
-    """„Aus dem Inhalt“: die Abschnitte des Bandes mit Code, bei großen Bänden die Provinzen."""
-    abschnitte = [(a["code"], a["titel"]) for k in werk["kapitel"] for a in k["abschnitte"]]
-    if len(abschnitte) > 10:
-        abschnitte = [(k["code"], k["name_de"]) for k in werk["kapitel"]]
-    if werk.get("repetitorium"):
-        abschnitte.append(("L", "Repetitorium: Klausurfallen, Lexicon, Selbsttest"))
-    return "".join(f'<li><b>{esc(c)}</b><span>{esc(t)}</span></li>' for c, t in abschnitte)
-
-
-def _tp_umschlagbild(werk, s):
-    """Umschlagbild aus dem eigenen Werk: die erste Diagramm-Abbildung, Kennungen umbenannt (sonst doppelt im Dokument)."""
-    if s is None:
-        return ""
-    for _, _, _, bl in listen(werk):
-        for b in bl:
-            if b["typ"] == "abbildung" and b.get("variante") == "diagramm":
-                svg = diagramm.Diagramm(b, {**s.rollen, "kapitel": {"name": "Kapitel", "farbe": "petrol"}}).svg()
-                svg = re.sub(r'id="([^"]+)"', r'id="tp-\1"', svg).replace("url(#", "url(#tp-")
-                return f'<div class="ts-bild" aria-hidden="true">{svg}</div>'
-    return ""
-
-
-def titel_studienbuch(werk, s=None):
-    """Studienbuch: Autor über dem Titel, Titel in kräftiger Grotesk, Umschlagbild aus dem Werk, Reihenband, Störer mit dem Stand."""
-    m, t = werk["meta"], _tp_teile(werk)
-    staerke = ("Klausurfallen", "Lexicon", "Selbsttest") if werk.get("repetitorium") else ()
-    return (f'<section class="titelseite tv-studienbuch schema-{m.get("farbschema", "nacht")}">'
-            f'<div class="ts-autor">Oliver Bedernik</div><h1 class="ts-titel">{esc(m["titel"])}</h1><div class="ts-unter">{esc(m["untertitel"])}</div>'
-            f'{_tp_umschlagbild(werk, s)}'
-            f'<div class="ts-reihe"><span>{t["reihe"]}</span><span class="ts-lv">{t["lv"]}</span></div>'
-            f'<div class="ts-stoerer"><small>Rechtsstand</small><b>{esc(stand_text(werk).replace("Rechtsstand ", ""))}</b></div>'
-            + (f'<ul class="ts-mit">' + "".join(f"<li>{x}</li>" for x in staerke) + '</ul>' if staerke else "")
-            + f'<div class="ts-fuss"><span>{t["ort"]}</span><span>Version {esc(m["version"])}</span>{t["probe"]}</div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-def titel_grundriss(werk):
-    """Grundriss: Rücken in der Schemafarbe mit senkrechtem Reihentitel, große Provinzziffer, sachliches Raster am Fuß."""
-    m, t = werk["meta"], _tp_teile(werk)
-    farbe = _tp_band_farbe(werk)
-    ziffer = f'<div class="tg-ziffer" style="color:{farbe}">{esc(werk["kapitel"][0]["nr"])}</div>' if farbe else ""
-    stand = esc(stand_text(werk))
-    return (f'<section class="titelseite tv-grundriss schema-{m.get("farbschema", "nacht")}"><div class="tg-ruecken"><span>{t["reihe"]}</span></div>'
-            f'<div class="tg-satz">{ziffer}<h1 class="tp-titel">{esc(m["titel"])}</h1><div class="tp-unter">{esc(m["untertitel"])}</div>'
-            f'<div class="tg-autor">Oliver Bedernik</div></div>'
-            f'<div class="tg-raster"><div><small>Lehrveranstaltung</small>{t["lv"] or "·"}</div><div><small>Stand</small>{stand}</div>'
-            f'<div><small>Ausgabe</small>Version {esc(m["version"])} · {t["ort"]}</div></div>'
-            + (f'<div class="tg-probe">{t["probe"]}</div>' if t["probe"] else "")
-            + f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-def titel_handbuch(werk):
-    """Handbuch: Leinen in der Schemafarbe, aufgesetztes Titelschild mit Doppelrahmen, Reihe und Ort am Fuß."""
-    m, t = werk["meta"], _tp_teile(werk)
-    return (f'<section class="titelseite tv-handbuch schema-{m.get("farbschema", "nacht")}">'
-            f'<div class="th-schild"><div class="th-autor">Oliver Bedernik</div><h1 class="tp-titel">{esc(m["titel"])}</h1>'
-            f'<div class="te-zier"><i></i><b></b><i></i></div><div class="tp-unter">{esc(m["untertitel"])}</div>'
-            f'<div class="th-ausgabe">Version {esc(m["version"])} · {esc(stand_text(werk))}</div></div>'
-            f'<div class="th-fuss"><div class="th-reihe">{t["reihe"]}</div><div class="th-ort">{t["ort"]}</div>{t["probe"]}</div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-def titel_kurzlehrbuch(werk):
-    """Kurzlehrbuch: oben Farbfeld (Provinzfarbe des Bandes) mit Titel in Grotesk, unten „Aus dem Inhalt“ mit den Abschnitten."""
-    m, t = werk["meta"], _tp_teile(werk)
-    farbe = _tp_band_farbe(werk) or "var(--tp-band)"
-    return (f'<section class="titelseite tv-kurzlehrbuch schema-{m.get("farbschema", "nacht")}"><div class="tl-feld" style="background:{farbe}">'
-            f'<div class="tl-reihe">{t["reihe"]}</div>' + (f'<div class="tl-ziffer">{esc(werk["kapitel"][0]["nr"])}</div>' if _tp_band_farbe(werk) else "")
-            + f'<div class="tl-autor">Oliver Bedernik</div><h1 class="ts-titel">{esc(m["titel"])}</h1>'
-            f'<div class="tl-unter">{esc(m["untertitel"])}</div></div>'
-            f'<div class="tl-inhalt" style="--d:{farbe}"><div class="tl-lbl">Aus dem Inhalt</div><ul>{_tp_aus_dem_inhalt(werk)}</ul></div>'
-            f'<div class="tl-fuss"><span>{t["ort"]}</span><span>{t["ausgabe"]}</span>{t["probe"]}</div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-# Entwurf 13, dritte Runde: Umschläge wie beim hochwertigen gebundenen Fachbuch. Grundsätze: nur Angaben zum Werk (Autor,
-# Titel, Untertitel, Reihe, Stand), nichts aus dem Stoff (keine Provinzfarben, Ziffern, Bilder, Inhaltslisten), keine Zierformen;
-# eine Hausschrift in wenigen Größen auf einem festen Raster. Erkennungszeichen der Reihe: „Terra“ kursiv, der Rest aufrecht.
-def _tp_werktitel(titel, zeilen=False):
-    w = esc(titel).split(" ", 1)
-    kopf = f'<em>{w[0]}</em>' if w[0] == "Terra" else w[0]
-    if len(w) == 1:
-        return kopf
-    rest = w[1].split(" ") if zeilen else [w[1]]
-    return kopf + "".join((f'<span class="z">{x}</span>' if zeilen else f" {x}") for x in rest)
-
-
-def _tp_angaben(werk):
-    m = werk["meta"]
-    return {"stand": esc(stand_text(werk).replace("Rechtsstand", "Stand")), "reihe": esc(m.get("reihe", "Lernskripten zur Prüfungsvorbereitung")),
-            "ort": f'{esc(m.get("ort", "Wien"))} {m["stand"][:4]}', "probe": '<span class="tu-probe">Probesatz</span>' if m.get("probesatz") else ""}
-
-
-def titel_leinen(werk):
-    """Ganzleinen mit Folienprägung: Tuch in der Schemafarbe, Schrift in Goldfolie, Titel tief gesetzt."""
-    m, a = werk["meta"], _tp_angaben(werk)
-    return (f'<section class="titelseite tv-leinen schema-{m.get("farbschema", "nacht")}">'
-            f'<div class="tu-autor">Oliver Bedernik</div>'
-            f'<div class="tu-block"><h1 class="tu-titel">{_tp_werktitel(m["titel"])}</h1><div class="tu-unter">{esc(m["untertitel"])}</div></div>'
-            f'<div class="tu-fuss"><span>{a["reihe"]}</span><span>{a["stand"]}{" · " + a["probe"] if a["probe"] else ""}</span></div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-def titel_halbleinen(werk):
-    """Halbleinen: Tuch am Rücken, Bezugspapier auf dem Deckel, Goldlinie an der Kante; Titel auf dem Papier."""
-    m, a = werk["meta"], _tp_angaben(werk)
-    return (f'<section class="titelseite tv-halbleinen schema-{m.get("farbschema", "nacht")}"><div class="tu-tuch"><div class="tu-reihe">{a["reihe"]}</div></div>'
-            f'<div class="tu-deckel"><div class="tu-autor">Oliver Bedernik</div><h1 class="tu-titel">{_tp_werktitel(m["titel"], True)}</h1>'
-            f'<div class="tu-unter">{esc(m["untertitel"])}</div></div>'
-            f'<div class="tu-fuss"><span>{a["ort"]}</span><span>{a["stand"]}{" · " + a["probe"] if a["probe"] else ""}</span></div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-def titel_umschlag(werk):
-    """Schutzumschlag, typografisch: heller Grund, Titel groß und linksbündig Wort für Wort, darunter eine Grundlinie mit Autor und Reihe."""
-    m, a = werk["meta"], _tp_angaben(werk)
-    return (f'<section class="titelseite tv-umschlag schema-{m.get("farbschema", "nacht")}"><div class="tu-kante"></div>'
-            f'<h1 class="tu-titel">{_tp_werktitel(m["titel"], True)}</h1><div class="tu-unter">{esc(m["untertitel"])}</div>'
-            f'<div class="tu-linie"></div><div class="tu-autor">Oliver Bedernik</div>'
-            f'<div class="tu-rechts"><span>{a["reihe"]}</span><span>{a["stand"]}</span>{a["probe"]}</div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-# Entwurf 13, vierte Runde: reicher ausgestattet, aber ohne Stoffbezug. Erkennungszeichen der Reihe ist ein Relief aus
-# Höhenlinien (relief.py), dessen Gelände allein aus dem Titel folgt: „Terra“ als Landkarte, für jeden Themenkorb gleich passend.
-def titel_relief(werk):
-    """Ganzleinen mit Reliefplatte: oben das Relief in Goldton auf Tuch, darunter Goldfileten und der Titel auf glattem Tuch."""
-    m, a = werk["meta"], _tp_angaben(werk)
-    return (f'<section class="titelseite tv-relief schema-{m.get("farbschema", "nacht")}"><div class="tr-platte">{relief.svg(m["titel"])}</div>'
-            f'<div class="tr-fileten"></div>'
-            f'<div class="tr-unten"><div class="tr-autor">Oliver Bedernik</div><h1 class="tu-titel">{_tp_werktitel(m["titel"])}</h1>'
-            f'<div class="tu-unter">{esc(m["untertitel"])}</div></div>'
-            f'<div class="tr-fuss"><span>{a["reihe"]}</span><span>{a["stand"]}{" · " + a["probe"] if a["probe"] else ""}</span></div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-def titel_relief_halbleinen(werk):
-    """Halbleinen: Tuchrücken mit Goldfileten, Bezugspapier mit dem Relief Ton in Ton, aufgesetztes Titelschild aus Tuch."""
-    m, a = werk["meta"], _tp_angaben(werk)
-    return (f'<section class="titelseite tv-relief-halbleinen schema-{m.get("farbschema", "nacht")}">'
-            f'<div class="trh-bezug">{relief.svg(m["titel"])}</div><div class="trh-tuch"><div class="trh-reihe">{a["reihe"]}</div></div>'
-            f'<div class="trh-fileten"></div>'
-            f'<div class="trh-schild"><div class="tr-autor">Oliver Bedernik</div><h1 class="tu-titel">{_tp_werktitel(m["titel"], True)}</h1>'
-            f'<div class="tu-unter">{esc(m["untertitel"])}</div></div>'
-            f'<div class="trh-fuss"><span>{a["ort"]}</span><span>{a["stand"]}{" · " + a["probe"] if a["probe"] else ""}</span></div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-def titel_relief_umschlag(werk):
-    """Schutzumschlag: oben das Relief in der Schemafarbe als Umschlagbild, darunter Titel und Autor, am Fuß ein Band mit der Reihe."""
-    m, a = werk["meta"], _tp_angaben(werk)
-    return (f'<section class="titelseite tv-relief-umschlag schema-{m.get("farbschema", "nacht")}"><div class="tru-bild">{relief.svg(m["titel"])}</div>'
-            f'<div class="tru-text"><div class="tr-autor">Oliver Bedernik</div><h1 class="tu-titel">{_tp_werktitel(m["titel"])}</h1>'
-            f'<div class="tu-unter">{esc(m["untertitel"])}</div></div>'
-            f'<div class="tru-band"><span>{a["reihe"]}</span><span>{a["stand"]}{" · " + a["probe"] if a["probe"] else ""}</span></div>'
-            f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-# Entwurf 13, fünfte Runde: die bisherige Titelseite (band) veredelt. Aufbau, Schriftgrößen und Angaben bleiben; dazu Relief,
-# Goldfileten und die Daumen als farbiger Schnitt. Die Beschriftung der Daumen mit den Provinzen entfällt (Abgrenzung vom Stoff).
+# ── band-relief (Standard bis 4.0, wahlweise): Kopfband mit Relief, Titelblock, Register im Fluss ──────────────
 def titel_register(werk):
     """Register der Titelseite: je Provinz Beschriftung und Reiter in einer Zeile, im Fluss unter dem Titelblock. So kann eine
     Beschriftung weder den Titelblock noch eine andere Beschriftung oder den Fuß schneiden; vorhandene Provinzen sind verlinkt."""
@@ -1081,41 +895,21 @@ def titel_register(werk):
     return f'<nav class="tb-register" aria-label="Provinzen">{"".join(zeilen)}</nav>'
 
 
-TITEL_STILE = ("terra-kursiv", "band-hoch", "band-schmal", "band-unten", "relief-dicht", "relief-papier", "papier-weiss", "fussband",
-               "relief-blind", "relief-weit", "relief-kraeftig", "papier-bronze", "papier-deutlich", "papier-praegung", "papier-zaehl", "ohne-fileten", "papier-hell")
-TITEL_STIL_STANDARD = ["relief-papier", "papier-praegung"]  # Wahl des Autors (Entwurf 13): 5f, Pergament wie bisher
-
-
-def titel_band_veredelt(werk, art, register=None):
-    """Bisherige Titelseite veredelt: Kopfband (mit Relief oder glatt) nur mit der Reihe, Goldfileten, Titelblock wie bisher,
-    darunter das Register der Provinzen im Fluss; der Autor steht im Urhebervermerk, im Impressum und in den PDF-Metadaten."""
+def titel_band_veredelt(werk, register=None):
+    """Titelseite bis 4.0: Kopfband mit Relief und Reihe, Goldfileten, Titelblock, darunter das Register der Provinzen im Fluss;
+    Relief schwach im Papier (oberhalb einer schrägen Grenze). Der Autor steht im Urhebervermerk, im Impressum und in den Metadaten."""
     m = werk["meta"]
-    stil = m.get("titel_stil", TITEL_STIL_STANDARD)  # Abwandlungen (Entwurf 13): je Stichwort eine Klasse tvx-…, siehe TITEL_STILE
-    if "fussband" in stil:
-        art = "band-rahmen" if art == "band-relief" else art
     lv = f'<div class="tp-lv">{esc(satz.ohne_kursnummer(m["lehrveranstaltung"]))}</div>' if m.get("lehrveranstaltung") else ""
-    stufen = 46 if "relief-dicht" in stil else 30
-    # relief-weit: dasselbe Gelände auf kleinerer Fläche gerechnet und auf die Seite vergrößert, also breitere Formen und kräftigere Linien
-    mass = {"breite": 140, "hoehe": 198, "staerke": 0.11, "zaehl": 0.24} if "relief-weit" in stil else {}
-    rel = f'<div class="tb-relief">{relief.svg(m["titel"], stufen=stufen, **mass)}</div>'
+    rel = relief.svg(m.get("siegel_saat") or m["titel"], stufen=30)
     probe = '<span class="tp-probe">Probesatz</span>' if m.get("probesatz") else ""
     ort = f'<span>{esc(m.get("ort", "Wien"))} {m["stand"][:4]}</span>'
-    titel = _tp_werktitel(m["titel"]) if "terra-kursiv" in stil else esc(m["titel"])
-    zusatz = "".join(f" tvx-{x}" for x in stil)
-    return (f'<section class="titelseite tv-{art}{zusatz} schema-{m.get("farbschema", "nacht")}">'
-            + (f'<div class="tb-bezug">{relief.svg(m["titel"], stufen=stufen, **mass)}</div>' if art == "band-bezug" or "relief-papier" in stil else "")
-            + f'<div class="tp-band">{rel if art != "band-bezug" else ""}<div class="tp-reihe">{esc(m.get("reihe", "Lernskripten zur Prüfungsvorbereitung"))}</div></div>'
+    return (f'<section class="titelseite tv-band-relief schema-{farbschema(m)}"><div class="tb-bezug">{rel}</div>'
+            f'<div class="tp-band"><div class="tb-relief">{rel}</div><div class="tp-reihe">{esc(m.get("reihe", "Lernskripten zur Prüfungsvorbereitung"))}</div></div>'
             f'<div class="tb-fileten"></div>'
-            f'<div class="tb-koerper"><div class="tp-mitte"><h1 class="tp-titel">{titel}</h1><div class="tp-unter">{esc(m["untertitel"])}</div>{lv}'
+            f'<div class="tb-koerper"><div class="tp-mitte"><h1 class="tp-titel">{esc(m["titel"])}</h1><div class="tp-unter">{esc(m["untertitel"])}</div>{lv}'
             f'<div class="tp-linie"></div><div class="tp-ausgabe">Version {esc(m["version"])} · {stand_text(werk)}</div></div>'
-            f'{register if register is not None else titel_register(werk)}' + ("" if art == "band-rahmen" else f'<div class="tp-fuss">{ort}{probe}</div>') + '</div>'
-            + (f'<div class="tb-fileten unten"></div><div class="tb-fuss">{ort}{probe}</div>' if art == "band-rahmen" else "")
-            + f'<div class="deckvermerk">{VERMERK}</div></section>')
-
-
-TITEL_ARTEN = {"band-relief": lambda w: titel_band_veredelt(w, "band-relief"), "band-bezug": lambda w: titel_band_veredelt(w, "band-bezug"),
-               "band-rahmen": lambda w: titel_band_veredelt(w, "band-rahmen"), "relief": titel_relief, "relief-halbleinen": titel_relief_halbleinen, "relief-umschlag": titel_relief_umschlag, "leinen": titel_leinen, "halbleinen": titel_halbleinen, "umschlag": titel_umschlag, "einband": titel_einband, "karte": titel_karte, "klassisch": titel_klassisch, "studienbuch": titel_studienbuch,
-               "grundriss": titel_grundriss, "handbuch": titel_handbuch, "kurzlehrbuch": titel_kurzlehrbuch}
+            f'{register if register is not None else titel_register(werk)}<div class="tp-fuss">{ort}{probe}</div></div>'
+            f'<div class="deckvermerk">{VERMERK}</div></section>')
 
 
 def sprachgebrauch(domaene):
@@ -1655,7 +1449,7 @@ TITEL_JS = r"""() => {
   const seite = (tp.closest('.pagedjs_sheet') || tp).getBoundingClientRect();
   const gruppen = [], fehler = [];
   // Reicht der Platz unter dem Titelblock nicht, rückt das Register in zwei Stufen enger zusammen; reicht es dann noch nicht: Fehler
-  const koerper = tp.querySelector('.tb-koerper');
+  const koerper = tp.querySelector('.tb-koerper, .sg-koerper');
   if (koerper) {
     for (const stufe of ['eng', 'enger']) {
       if (koerper.scrollHeight <= koerper.clientHeight + 1) break;
@@ -1804,22 +1598,28 @@ RAHMEN_JS = r"""(meta) => {
 def schriften_css(basis):
     """@font-face der fest versionierten Hausschriften mit absoluten Adressen (Paged.js liest Stilvorlagen neu ein)."""
     teile = []
-    for fam, gew in (("cormorant-garamond", ["latin-500-normal", "latin-600-normal", "latin-700-normal", "latin-400-italic", "latin-500-italic", "latin-ext-600-normal", "latin-ext-400-italic"]),
+    # 4.1: zu jedem geladenen Schnitt auch latin-ext (Kroměříž, Jelačić) und für die Groteske Griechisch; fehlt ein Zeichen in
+    # allen Hausschriften, meldet der Satz die eingebettete Ersatzschrift
+    for fam, gew in (("cormorant-garamond", ["latin-500-normal", "latin-600-normal", "latin-700-normal", "latin-400-italic", "latin-500-italic",
+                                             "latin-ext-500-normal", "latin-ext-600-normal", "latin-ext-700-normal", "latin-ext-400-italic", "latin-ext-500-italic"]),
                      ("spectral", ["latin-400-normal", "latin-600-normal", "latin-400-italic", "latin-ext-400-normal", "latin-ext-600-normal", "latin-ext-400-italic"]),
-                     ("alegreya-sans", ["latin-400-normal", "latin-500-normal", "latin-700-normal", "latin-800-normal", "latin-ext-400-normal", "latin-ext-700-normal"])):
+                     ("alegreya-sans", ["latin-400-normal", "latin-500-normal", "latin-700-normal", "latin-800-normal", "latin-ext-400-normal", "latin-ext-500-normal",
+                                        "latin-ext-700-normal", "latin-ext-800-normal", "greek-400-normal", "greek-700-normal", "greek-ext-400-normal"])):
         for g in gew:
             datei = NM / "@fontsource" / fam / "files" / f"{fam}-{g}.woff2"
             if not datei.exists():
                 continue
             sub, weight, stil = g.rsplit("-", 2)
             name = {"cormorant-garamond": "Cormorant Garamond", "spectral": "Spectral", "alegreya-sans": "Alegreya Sans"}[fam]
-            rng = ("U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"
-                   if sub == "latin" else "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF")
+            rng = {"latin": "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
+                   "latin-ext": "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF",
+                   "greek": "U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF",
+                   "greek-ext": "U+1F00-1FFF"}[sub]
             teile.append(f'@font-face {{ font-family: "{name}"; font-style: {stil}; font-weight: {weight}; font-display: block; '
                          f'src: url("{basis}{datei}") format("woff2"); unicode-range: {rng}; }}')
     for w, f in (("400", "DejaVuSans.ttf"), ("700", "DejaVuSans-Bold.ttf")):
         teile.append(f'@font-face {{ font-family: "Terra Symbole"; font-weight: {w}; src: url("{basis}/usr/share/fonts/truetype/dejavu/{f}"); '
-                     f'unicode-range: U+2190-21FF, U+221E, U+2248, U+2260, U+2264-2265, U+25A0-25FF, U+2600-26FF, U+2700-27BF; }}')
+                     f'unicode-range: U+2070-209F, U+2190-21FF, U+221E, U+2248, U+2260, U+2264-2265, U+25A0-25FF, U+2600-26FF, U+2700-27BF; }}')
     return "\n".join(teile)
 
 
@@ -2193,6 +1993,9 @@ def main():
     bericht["fehler"] += [f"Lesezeichen ohne Ziel: {z}" for z in metadaten_und_lesezeichen(pdf, werk, s, bericht["anker"])]
     vf, n = vermerk_pruefen(pdf)
     bericht["fehler"] += vf
+    fremd = satz.ersatzschriften(pdf)  # 4.1: Zeichen ohne Glyphe in den Hausschriften oder der Symbolschrift
+    if fremd:
+        bericht["warn"].append(f"Ersatzschriften eingebettet (Zeichen ohne Glyphe in den Hausschriften): {fremd}")
     # 4.0.1: Titelseite und erste Seite mit Daumen (Beginn des ersten Kapitels) auf Haarstrich an der rechten Kante prüfen
     bericht["seitenformat"] = [f"{b:g} × {h:g} pt ({b * 25.4 / 72:.2f} × {h * 25.4 / 72:.2f} mm)".replace(".", ",") for b, h in s.seitenformat]
     bericht["fehler"] += satz.randspalt_pruefen(pdf, [1, bericht["anker"].get(f'p-{werk["kapitel"][0]["code"]}', 1)])

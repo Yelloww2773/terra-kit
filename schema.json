@@ -86,14 +86,20 @@
     },
     "farbschema": {
      "enum": [
-      "nacht",
+      "blau",
       "bordeaux",
       "tanne",
-      "graphit"
-     ]
+      "graphit",
+      "fuchsia",
+      "gold",
+      "nacht"
+     ],
+     "description": "Farbe der Titelseite (Plakette, Zierlinien, Titel); Standard blau. nacht ist der Name bis 4.0 und gilt als blau"
     },
     "titelseite": {
      "enum": [
+      "siegel",
+      "band-relief",
       "band",
       "einband",
       "karte",
@@ -108,37 +114,18 @@
       "relief",
       "relief-halbleinen",
       "relief-umschlag",
-      "band-relief",
       "band-bezug",
       "band-rahmen"
      ],
-     "description": "Gestaltung der Titelseite; Standard band-relief (seit 4.0), band ist die Fassung von Kit 3.7"
+     "description": "Gestaltung der Titelseite; Standard siegel (seit 4.2), wahlweise band-relief (Standard bis 4.0). Die übrigen Werte stammen aus 4.1 und früher und setzen die Standardseite (Hinweis)"
     },
     "titel_stil": {
      "type": "array",
      "uniqueItems": true,
      "items": {
-      "enum": [
-       "terra-kursiv",
-       "band-hoch",
-       "band-schmal",
-       "band-unten",
-       "relief-dicht",
-       "relief-papier",
-       "papier-weiss",
-       "fussband",
-       "relief-blind",
-       "relief-weit",
-       "relief-kraeftig",
-       "papier-bronze",
-       "papier-deutlich",
-       "papier-praegung",
-       "papier-zaehl",
-       "ohne-fileten",
-       "papier-hell"
-      ]
+      "type": "string"
      },
-     "description": "Abwandlungen der Titelseiten band-relief, band-bezug, band-rahmen"
+     "description": "Abwandlungen der Titelseite bis 4.0; seit 4.2 ohne Wirkung (Hinweis)"
     },
     "typ": {
      "enum": [
@@ -146,6 +133,11 @@
       "referenz"
      ],
      "description": "referenz: Musterwerk des Kits mit Abdeckungsprüfung; Standard werk"
+    },
+    "siegel_saat": {
+     "type": "string",
+     "minLength": 1,
+     "description": "Saat des Siegels auf der Titelseite; fehlt sie, entsteht das Siegel aus dem Titel (gleicher Wert, gleiches Siegel)"
     }
    }
   },

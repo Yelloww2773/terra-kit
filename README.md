@@ -20,7 +20,7 @@ Daten statt Nachbau: Gestaltung, Satz, Register und Prüfungen liegen im Code, n
 | `schema_atlas.json` | Datenmodell des Atlas (Standard 4.1): Titel, Motto, Vorwort, Terrae in Buchreihenfolge |
 | `satz.py` | Hilfsbibliothek: Markup, Typografie, Trennung, KaTeX, Kurve, Organigramm, T-Konto, Zeitleiste, Bild, Quellenverzeichnis, Kontaktabzug |
 | `diagramm.py` | Flussdiagramme und BPMN mit Bahnen, Farbschlüssel der Rollen |
-| `relief.py` | Höhenlinien der Titelseite (aus dem Titel abgeleitet, ohne Stoffbezug) |
+| `relief.py` | Höhenlinien des Siegels (aus dem Titel oder `meta.siegel_saat` abgeleitet, ohne Stoffbezug; gleicher Wert, gleiches Siegel) |
 | `sicht.py` | Kachelsicht: verdichtet jeden Abschnitt für Karte, Exam und Anki |
 | `karte.py` | interaktive Wissenslandkarte als eine selbstständige HTML-Datei |
 | `exam.py` | Prüfung interaktiv (HTML) und mit `--pdf` als A4-Bogen mit Lösungsteil |
@@ -34,7 +34,7 @@ Daten statt Nachbau: Gestaltung, Satz, Register und Prüfungen liegen im Code, n
 | `referenz_historica.json` | „Terra Historica Constitutionalis“ 2.0: ganzes Werk, sieben Kapitel und Repetitorium, 39 Abschnitte, 52 Randbelege; Muster für Werke |
 | `referenz_atlas.json` | „Atlas Exemplaris“: Referenzatlas aus Historica (Teil I) und Exemplaris (Teil II), mit Verweis über die Teile |
 | `exam_historica.json` | Referenzexam zur Historica: 28 Fragen, 20 mit Sachverhalt, 16 Mehrfachauswahl |
-| `tests/run_tests.py` | 110 Tests: Referenzwerke und Referenzexam sauber, Validator (66 eingeschleuste Fehler), Exam (10), Exam, Umsetzer, Kachelsicht, Karte, Anki, Prüfliste, Diff, Rechenprobe, Version, Workflow, Genderformen, Seitenraster, Atlas (Laden, Konflikte, Präfixe, Verweise, eindeutige Sprungziele, nahtlose Vereinigung), tote Verweise im Lernskript |
+| `tests/run_tests.py` | 112 Tests: Referenzwerke und Referenzexam sauber, Validator (66 eingeschleuste Fehler), Exam (10), Exam, Umsetzer, Kachelsicht, Karte, Anki, Prüfliste, Diff, Rechenprobe, Version, Workflow, Genderformen, Seitenraster, Atlas (Laden, Konflikte, Präfixe, Verweise, eindeutige Sprungziele, nahtlose Vereinigung, Titelseite nach Teilen), tote Verweise im Lernskript, Hausschriften |
 | `tests/buch_test.py` | Testreihe Buchsatz: Prüfregeln, Gleiten, Nahtliste, Satz in Chromium (Vermerk auf jeder Seite, Metadaten, Lesezeichen, Randbelege, Anriss, Sprachgebrauch auf Seite 2, Seitenraster), Lage der Einbettungen, Atlas im Satz (Auftakt statt Titelblatt, Provinzen durchgezählt, ein Repetitorium, Seitenzählung, Daumen je Teil, Verweis über Teile, Zwischenspeicher), Titelseiten, Relief |
 | `tests/karte_test.py`, `tests/exam_test.py` | Browsertests von Karte und Exam (Funktion, Überlappung, Mobil, Dunkelmodus) |
 | `vorlage/buch.css` | Satzvorlage des Buchsatzes (auf `skript.css` der Terrae aufbauend) |
@@ -85,7 +85,7 @@ werk.json
 
 ## Lernskript im Buchsatz
 
-Titelseite (Standard „band-relief“ mit Relief im Papier und Provinzregister; weitere Arten über `meta.titelseite`, Abwandlungen über `meta.titel_stil`) · Impressum mit Motto, Sprachgebrauch (generisches Maskulinum, begründet) und Zitiervorschlag · Inhalt zweispaltig · Zum Gebrauch · Abkürzungen und Zitierweise (nach Zitierstil) · Kapitel mit Provinzkopf, Einleitung, Abschnitten, „Auf einen Blick“, Kernsätzen und Kontrollfragen · Repetitorium · Abbildungsverzeichnis · Quellenverzeichnis nach Gattungen mit Abschnittschips (ab zwölf Belegen kapitelweise) · Sachregister (Begriffe, Latein, Personen, Normen, Gesetzblätter; überlange Gruppen werden geteilt).
+Titelseite (Standard „siegel“: Siegel als Plakette aus dem Titel oder `meta.siegel_saat`, Titelblock mittig, Legende der Provinzen mit Links; sechs Farbschemata über `meta.farbschema`: blau, bordeaux, tanne, graphit, fuchsia, gold; wahlweise „band-relief“ über `meta.titelseite`) · Impressum mit Motto, Sprachgebrauch (generisches Maskulinum, begründet) und Zitiervorschlag · Inhalt zweispaltig · Zum Gebrauch · Abkürzungen und Zitierweise (nach Zitierstil) · Kapitel mit Provinzkopf, Einleitung, Abschnitten, „Auf einen Blick“, Kernsätzen und Kontrollfragen · Repetitorium · Abbildungsverzeichnis · Quellenverzeichnis nach Gattungen mit Abschnittschips (ab zwölf Belegen kapitelweise) · Sachregister (Begriffe, Latein, Personen, Normen, Gesetzblätter; überlange Gruppen werden geteilt).
 
 **Satz:** Paged.js umbricht; das Kit prüft den Satz im Browser und korrigiert in bis zu 24 Läufen: Einbettungen gleiten hinter den folgenden Text ihres eigenen Abschnitts (seit 4.0.1 nie über die Abschnittsgrenze; Einleitung und Abschluss gelten als eigene Teile), Einzelzeilen werden über die Laufweite ausgeglichen, ein Abschnitt beginnt nie am Seitenfuß (je Lauf der erste je Kapitel), Spitzmarken bleiben bei ihrem Inhalt. Ein Rückbau prüft jeden erzwungenen Seitenwechsel erneut. Tabellen mit mehr als 14 Zeilen laufen über die Seite und wiederholen ihren Kopf; kleinere bleiben ganz.
 
@@ -101,13 +101,13 @@ Der Atlas setzt die Terrae eines Chats (in der Regel einer Lehrveranstaltung) al
 
 ```
 atlas.json (Standard 4.1)
-├─ meta     Titel (frei), Untertitel, Reihe, Lehrveranstaltung, Version, Urheber, Ort, Titelseite (band-relief, band-bezug, band-rahmen)
+├─ meta     Titel (frei), Untertitel, Reihe, Lehrveranstaltung, Version, Urheber, Ort, Titelseite (siegel, band-relief), Farbschema, Siegelsaat
 ├─ motto    Epigraph im Impressum (wahlweise)
 ├─ vorwort  Absätze des Vorworts (wahlweise; fehlt es, entfällt die Seite)
 └─ terrae[] werk.json der Terrae in Buchreihenfolge (Teil I, II, III …), mindestens zwei
 ```
 
-**Aufbau:** Titelseite des Bandes (Relief aus dem Titel, Register der Teile) · Impressum mit Bestandsverzeichnis (Version und Stand jeder Terra), Sprachgebrauch und Zitiervorschlag („Teil I, A1“) · Vorwort · Inhalt in zwei Stufen (Teile, Provinzen) · Zum Gebrauch · Abkürzungen (vereinigt) · je Teil ein **Auftakt** als Großüberschrift über seiner ersten Provinz (große Teilziffer, Titel, Untertitel, Version und Stand der Terra zwischen kräftiger und feiner Linie; kein eigenes Titelblatt) und seine Provinzen · ein **gemeinsames Repetitorium** am Ende, darin je Teil ein Block auf neuer Seite (eigene Abschnitte und generierte Teile der Terra) · Abbildungsverzeichnis, Quellenverzeichnis und Sachregister für den ganzen Band.
+**Aufbau:** Titelseite des Bandes (Siegel aus dem Titel des Atlas, Legende nach Teilen mit den durchgezählten Provinzen) · Impressum mit Bestandsverzeichnis (Version und Stand jeder Terra), Sprachgebrauch und Zitiervorschlag („Teil I, A1“) · Vorwort · Inhalt in zwei Stufen (Teile, Provinzen) · Zum Gebrauch · Abkürzungen (vereinigt) · je Teil ein **Auftakt** als Großüberschrift über seiner ersten Provinz (große Teilziffer, Titel, Untertitel, Version und Stand der Terra zwischen kräftiger und feiner Linie; kein eigenes Titelblatt) und seine Provinzen · ein **gemeinsames Repetitorium** am Ende, darin je Teil ein Block auf neuer Seite (eigene Abschnitte und generierte Teile der Terra) · Abbildungsverzeichnis, Quellenverzeichnis und Sachregister für den ganzen Band.
 
 **Zählung:** Die Provinzen sind durch den Band gezählt (I bis VII in Teil I, VIII und IX in Teil II); das Repetitorium folgt als letzte Provinz. Der Provinzkopf nennt Zählung, Teil und Code der Terra („Provinz VIII (II A)“); die Abschnittscodes bleiben unverändert. **Verweise:** innerhalb eines Teils wie im Einzelwerk („→ B3, S 147“); `[[HIC:B3]]` auf eine Terra des Atlas wird zum Verweis mit Teilziffer („→ I B3, S 41“). Abbildungen und Tabellen werden je Teil gezählt („Abb II.3“). **Daumenregister:** ein Reiter je Teil mit römischer Ziffer, darin der Buchstabe der laufenden Provinz in deren Farbe, im Repetitorium ein L.
 
@@ -145,13 +145,18 @@ Jede freigegebene Fassung erhält einen Git-Tag (`v4.0.0` …), ein Release mit 
 
 ## Änderungen
 
+**4.2.0** (Dezember 2026) „Siegel“
+
+- **Titelseite neu (Standard „siegel“):** weiß wie die Innenseiten (#FCFAF5) statt cremefarben; oben die Reihe, darunter das Siegel als Plakette (78 mm, gefüllte Scheibe, helle Höhenlinien, jede fünfte im Akzent, feiner Innenring), mittig Titel, Untertitel, Lehrveranstaltung, Zierlinie und Ausgabe, am Fuß die Legende der Provinzen (Zeichen in Provinzfarbe mit römischer Ziffer und Name, anklickbar) und Ort mit Jahr. Im Atlas ist die Legende nach Teilen gegliedert. Sechs Farbschemata über `meta.farbschema`: blau (Standard; „nacht“ gilt als blau), bordeaux, tanne, graphit, fuchsia, gold. Das Siegel entsteht aus dem Titel; mit `meta.siegel_saat` bleibt es bei einer Titelkorrektur gleich. „band-relief“ (Standard bis 4.0) bleibt wählbar. Die 16 übrigen Titelseiten aus Entwurf 13 und die Abwandlungen `meta.titel_stil` entfallen; alte Werte setzen die Standardseite und erzeugen einen Hinweis.
+- **Schriften:** Zu jedem geladenen Schnitt der Hausschriften auch die Erweiterung latin-ext (etwa „Kroměříž“, „Jelačić“ im passenden Schnitt), Griechisch aus Alegreya Sans, Hochzahlen (⁴, ⁿ) aus der Symbolschrift. Bisher setzte Chromium solche Zeichen still in eine Systemschrift; Lernskript und Atlas melden eingebettete Ersatzschriften jetzt als Warnung.
+
 **4.1.0** (Dezember 2026) „Atlas“
 
 - **Atlas:** neues Werkzeug `atlas.py` mit Schema `schema_atlas.json` und Referenzatlas `referenz_atlas.json`. Die Terrae eines Chats werden nahtlos zu einem Buch (PDF) vereinigt: je Terra ein Teil, eingeleitet von einer Großüberschrift (Auftakt) über der ersten Provinz statt eines eigenen Titelblatts; Provinzen durch den Band gezählt („Provinz VIII (II A)“); ein gemeinsames Repetitorium am Ende mit einem Block je Teil; gemeinsame Titelei (Titelseite mit Register der Teile, Impressum mit Bestandsverzeichnis, Vorwort, zweistufiger Inhalt, Zum Gebrauch, vereinigte Abkürzungen) und gemeinsamer Anhang (Abbildungsverzeichnis, Quellenverzeichnis, Sachregister). Seiten durchgezählt; Verweise innerhalb eines Teils wie bisher, über Teile mit Teilziffer („→ I E4, S 41“); Abbildungen je Teil gezählt („Abb II.3“); Daumen je Teil mit dem Buchstaben der laufenden Provinz in deren Farbe; Lesezeichen Teil › Provinz › Abschnitt, Repetitorium › Teil.
 - **Satz:** Umbruchpläne der Terrae aus ihrem Einzelsatz, zwischengespeichert; `setze()` nimmt einen Startplan an, prüft im Rückbau nur neue Seitenwechsel und gibt den Plan im Bericht zurück. `skript.py` in Bausteine zerlegt (`kapitel_html`, `huelle`, `qv_nachbearbeiten`); das Lernskript bleibt Zeichen für Zeichen gleich.
 - **Behoben (Lernskript):** Eine Abbildung im Abschluss „Auf einen Blick“ verwies im Abbildungsverzeichnis auf ein Ziel, das es nicht gab (`#k-BÜ` statt `#k-BU`); der Chip war im PDF tot. Ein Verweis `[[ADM:D7]]` verlor seine Sigle, wenn das eigene Werk den Code nicht hatte.
 - **Enthält 4.0.1 vollständig** (kein eigener Release für 4.0.1).
-- **Tests:** Testreihe mit zehn neuen Tests (Laden und Schema, Konfliktregeln, Präfixe, Verweise über Teile, Band mit eindeutigen Sprungzielen und durchnummerierten Randbelegen, tote Verweise im Lernskript); Testreihe Buchsatz setzt einen Atlas aus zwei Auszügen (Auftakt auf der Provinzseite, durchgezählte Provinzen, gemeinsames Repetitorium mit Daumen L, Seitenzählung, Daumen, Verweis auf die richtige Seite, Zwischenspeicher); Workflow setzt den Referenzatlas.
+- **Tests:** Testreihe mit zwölf neuen Tests (Hausschriften vollständig geladen, Titelseite des Atlas, Laden und Schema, Konfliktregeln, Präfixe, Verweise über Teile, Band mit eindeutigen Sprungzielen und durchnummerierten Randbelegen, tote Verweise im Lernskript); Testreihe Buchsatz setzt einen Atlas aus zwei Auszügen (Auftakt auf der Provinzseite, durchgezählte Provinzen, gemeinsames Repetitorium mit Daumen L, Seitenzählung, Daumen, Verweis auf die richtige Seite, Zwischenspeicher); vier neue Tests zur Titelseite (siegel als Standard, sechs Farbschemata, Siegelsaat, band-relief und alte Werte); Workflow setzt den Referenzatlas.
 
 **4.0.1** (November 2026) „Lage, Kante, Sprachgebrauch“
 

@@ -1456,6 +1456,17 @@ def lesezeichen(w, werk, anker, fehlend):
         eltern[ebene] = w.add_outline_item(titel, seite - 1, parent=eltern.get(ebene - 1))
 
 
+HAUSSCHRIFTEN = r"(CormorantGaramond|Spectral|AlegreyaSans|KaTeX_|DejaVuSans)"  # 4.1; DejaVu Sans ist die Symbolschrift (Pfeile, Zeichen, Hochzahlen)
+
+
+def ersatzschriften(pdf_pfad):
+    """Eingebettete Schriften außerhalb der Hausschriften: Zeichen, die keine Hausschrift hat (Ersatz aus dem System, also
+    abhängig vom Rechner, auf dem gesetzt wird)."""
+    fonts = subprocess.run(["pdffonts", str(pdf_pfad)], capture_output=True, text=True).stdout.splitlines()[2:]
+    namen = sorted({re.sub(r"^[A-Z]{6}\+", "", f.split()[0]) for f in fonts if f.strip()})
+    return [f for f in namen if not re.match(HAUSSCHRIFTEN, f)]
+
+
 def pruefe_pdf(pdf_pfad, bericht, werk=None):
     from pypdf import PdfReader
     r = PdfReader(str(pdf_pfad))
@@ -1496,7 +1507,7 @@ def pruefe_pdf(pdf_pfad, bericht, werk=None):
     if nicht:
         bericht["fehler"].append(f"nicht eingebettete Schriften: {nicht}")
     bericht["schriften"] = sorted({re.sub(r"^[A-Z]{6}\+", "", f.split()[0]) for f in fonts if f.strip()})
-    fremd = [f for f in bericht["schriften"] if not re.match(r"(CormorantGaramond|Spectral|AlegreyaSans|KaTeX_|DejaVuSans)", f)]
+    fremd = ersatzschriften(pdf_pfad)
     if fremd:
         bericht["warnungen"].append(f"Ersatzschriften eingebettet (fehlende Glyphen): {fremd}")
     # 3.6: Kantenprüfung. Kein Seitenhintergrund ist reinweiß; reinweiße Pixel an der rechten oder unteren
